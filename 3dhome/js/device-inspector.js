@@ -6,6 +6,8 @@ import { createLabelFields } from './device-label-fields.js';
 import { syncEditorField, commitEditorField, showFieldError } from './editor-drafts.js';
 import { canEditKind } from './canvas-layers.js';
 import { WALL_H } from './constants.js';
+import { metricBindingsOf, metricSpecFor } from './metric-device.js';
+import { initSensorIconPanel, syncSensorIconPanel } from './sensor-icon-panel.js';
 
 const current = () => state.devices.find(device => device.id === state.selectedDeviceId);
 const enabled = () => canEditKind('device') && !!current();
@@ -24,6 +26,7 @@ export function initDeviceInspector(advanced) {
   labels = createLabelFields('device-label', { getValue: () => current()?.label, enabled,
     change: label => transactDeviceOrganization('修改设备标签', () => { current().label = label; }) });
   fields.after(labels.element); labels.element.classList.add('device-config-only');
+  labels.element.after(initSensorIconPanel());
   model.addEventListener('change', () => {
     if (!enabled()) return;
     const device = current(), height = state.floorHeight ?? WALL_H;
@@ -36,7 +39,15 @@ export function initDeviceInspector(advanced) {
     if (y < range.min || y > range.max) {
       showFieldError(model, '该模型超出本层高度范围，请先调整安装高度或缩放'); return;
     }
-    transactDeviceOrganization('更换设备模型', () => { device.modelId = next.modelId; device.y = y; });
+    transactDeviceOrganization('更换设备模型', () => {
+      device.modelId = next.modelId;
+      device.y = y;
+      // Role bindings belong to one meter family; drop stale roles instead of
+      // carrying an electricity map onto a gas meter.
+      const nextSpec = metricSpecFor(next);
+      device.metricBindings = nextSpec ? metricBindingsOf({ ...device, modelId: next.modelId }) : undefined;
+      if (!nextSpec) delete device.metricBindings;
+    });
     commitEditorField(model); syncDeviceInspector();
   });
   $('device-rotation').addEventListener('change', event => {
@@ -60,6 +71,7 @@ export function syncDeviceInspector(reset = false) {
   syncEditorField(model, deviceModel(device.modelId)?.id || '', owner, reset);
   syncEditorField($('device-rotation'), (device.rotY || 0) * 180 / Math.PI, owner, reset);
   labels.sync(owner, reset);
+  syncSensorIconPanel();
   rotationField.hidden = !device.modelId;
   const range = deviceInstallationRange(device, state.floorHeight ?? WALL_H);
   $('dev-y').min = range.min; $('dev-y').max = range.max;
