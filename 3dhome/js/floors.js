@@ -128,7 +128,7 @@ export function captureCurrentFloorData() {
     furniture,
     doors,
     windows,
-    devices: state.devices.map((d) => ({ ...d })),
+    devices: state.devices.map(({ metricView: _runtime, ...device }) => ({ ...device })),
     deviceCollections: (state.deviceCollections || []).map((c) => ({ ...c })),
     zones: (state.zones || []).map(cloneZoneSnapshot),
     floorBounds: state.floorBounds ? { ...state.floorBounds } : null,

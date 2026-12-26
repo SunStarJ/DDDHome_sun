@@ -28,7 +28,7 @@ export function cloneFloorSnapshot(f = {}) {
     })),
     doors: (f.doors || []).map((d) => ({ ...d })),
     windows: (f.windows || []).map((w) => ({ ...w })),
-    devices: (f.devices || []).map((d) => ({ ...d, ...(d.scale ? { scale: { ...d.scale } } : {}), ...(d.label ? { label: { ...d.label } } : {}) })),
+    devices: (f.devices || []).map(({ metricView: _runtime, ...d }) => ({ ...d, ...(d.scale ? { scale: { ...d.scale } } : {}), ...(d.label ? { label: { ...d.label } } : {}) })),
     deviceCollections: (f.deviceCollections || []).map((c) => ({ ...c })),
     zones: (f.zones || []).map(cloneZoneSnapshot),
     floorBounds: f.floorBounds ? { ...f.floorBounds } : null,

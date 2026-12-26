@@ -39,7 +39,7 @@ export function deviceCapabilities(dev, entity = null) {
     activate: type === 'scene',
     brightness: false, kelvin: false,
     open: false, close: false, position: false, stop: false,
-    readOnly: ['sensor', 'binary_sensor'].includes(type),
+    readOnly: ['sensor', 'binary_sensor', 'camera'].includes(type),
     minKelvin: Number(attrs.min_color_temp_kelvin) || (attrs.max_mireds ? Math.round(1e6 / attrs.max_mireds) : 2000),
     maxKelvin: Number(attrs.max_color_temp_kelvin) || (attrs.min_mireds ? Math.round(1e6 / attrs.min_mireds) : 6500),
   };

@@ -141,7 +141,7 @@ ha.onState((entityId, remote, _previous, meta) => {
   // event cannot reconstruct the previous valid reading from HA's cache.
   for (const floor of state.floorsStore) {
     if (meta?.full) syncDevicesFromHa(floor.devices, ha);
-    else if (entityId) applyHaEventToDevices(floor.devices, entityId, remote);
+    else if (entityId) applyHaEventToDevices(floor.devices, entityId, remote, id => ha.getState(id));
   }
 });
 registerFloorHooks({

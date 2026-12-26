@@ -188,6 +188,107 @@ function smartPlug() {
   return root;
 }
 
+// Wall-mounted utility meters face +Z like the temperature sensor. Their
+// displays stay symbolic: live readings belong to labels and detail cards.
+function electricityMeter() {
+  const root = group();
+  face(root, mist, .176, .096, .01, 0, 0, -.014, .01);
+  face(root, pearl, .17, .104, .036, 0, 0, .004, .02);
+  face(root, white, .158, .092, .008, 0, 0, .023, .016);
+  face(root, inset, .116, .032, .004, -.018, .014, .0265, .005, .002);
+  box(root, inset, .009, .017, .002, .048, .014, .0265);
+  for (const y of [-.012, -.03]) cyl(root, inset, .006, .006, .002, .062, y, .0265, 16).rotation.x = Math.PI / 2;
+  face(root, mist, .16, .026, .012, 0, -.044, .012, .006);
+  return root;
+}
+
+function gasMeter() {
+  const root = group();
+  face(root, mist, .164, .104, .01, 0, 0, -.013, .01);
+  face(root, pearl, .152, .114, .034, 0, 0, .004, .018);
+  face(root, inset, .088, .03, .004, 0, .021, .0215, .005, .002);
+  face(root, white, .15, .03, .006, 0, -.021, .019, .012);
+  for (const x of [-.086, .086]) {
+    const stub = cyl(root, mist, .017, .017, .026, x, 0, .004, 20);
+    stub.rotation.z = Math.PI / 2;
+  }
+  cyl(root, inset, .007, .007, .002, .052, .021, .0225, 16).rotation.x = Math.PI / 2;
+  return root;
+}
+
+function airQualityMonitor() {
+  const root = group();
+  face(root, mist, .096, .096, .012, 0, 0, -.012, .016);
+  face(root, pearl, .092, .092, .026, 0, 0, .004, .024);
+  face(root, white, .088, .088, .008, 0, 0, .021, .02);
+  face(root, inset, .066, .048, .004, 0, .015, .025, .008, .002);
+  for (let i = 0; i < 3; i++) box(root, mist, .058, .005, .003, 0, -.021 + i * .009, .0245);
+  return root;
+}
+
+// Dome camera on a wall plate; the lens and status LED face +Z.
+function camera() {
+  const root = group();
+  face(root, mist, .084, .084, .012, 0, 0, -.014, .014);
+  turned(root, pearl, [[0, -.008], [.036, -.008], [.044, 0], [.044, .026], [.038, .034], [0, .034]]);
+  cyl(root, inset, .02, .022, .01, 0, .006, .0365, 24).rotation.x = Math.PI / 2;
+  cyl(root, white, .026, .024, .006, 0, .006, .041, 24).rotation.x = Math.PI / 2;
+  cyl(root, inset, .005, .005, .004, .028, .022, .037, 12).rotation.x = Math.PI / 2;
+  return root;
+}
+
+// Kitchen gas detector: a vented square with a status dot, distinct from smoke.
+function gasSafety() {
+  const root = group();
+  face(root, mist, .1, .1, .012, 0, 0, -.012, .016);
+  face(root, pearl, .096, .096, .024, 0, 0, .006, .022);
+  for (let i = 0; i < 4; i++) box(root, mist, .066, .007, .004, 0, -.021 + i * .014, .019);
+  cyl(root, inset, .008, .008, .004, .034, .034, .019, 16).rotation.x = Math.PI / 2;
+  return root;
+}
+
+// Floor puck with exposed sensing contacts under sinks and by water heaters.
+function waterLeak() {
+  const root = group();
+  cyl(root, mist, .032, .034, .008, 0, .004, 0, 28);
+  turned(root, pearl, [[.03, 0], [.032, .004], [.032, .018], [.028, .022], [0, .022]]);
+  cyl(root, inset, .006, .006, .002, 0, .023, 0, 16);
+  for (const side of [-1, 1]) {
+    cyl(root, inset, .004, .004, .007, side * .034, .012, 0, 12).rotation.z = Math.PI / 2;
+  }
+  return root;
+}
+
+// Temperature and humidity in one shell: two windows instead of one display.
+function climateCombo() {
+  const root = group();
+  face(root, mist, .128, .086, .012, 0, 0, -.01, .018);
+  face(root, white, .13, .09, .022, 0, 0, .004, .024);
+  face(root, inset, .04, .05, .003, -.032, 0, .0165, .006, .0015);
+  face(root, inset, .04, .05, .003, .018, 0, .0165, .006, .0015);
+  for (const y of [-.014, 0, .014]) {
+    cyl(root, inset, .0025, .0025, .002, .052, y, .0145, 12).rotation.x = Math.PI / 2;
+  }
+  return root;
+}
+
+// Countertop purifier: filter columns in a slim tower, tank and spout on top.
+// Filter and heating indicators stay dynamic on the card, not the shell.
+function waterPurifier() {
+  const root = group();
+  slab(root, mist, .224, .018, .204, 0, .009, 0, .03);
+  slab(root, pearl, .212, .3, .192, 0, .168, 0, .036, .01);
+  box(root, inset, .186, .005, .004, 0, .21, .097);
+  slab(root, white, .2, .012, .18, 0, .324, 0, .03);
+  turned(root, pearl, [[0, .326], [.078, .326], [.086, .334], [.086, .396], [.072, .414], [0, .414]], 40);
+  turned(root, inset, [[0, .33], [.062, .33], [.068, .336], [.068, .388], [.058, .4], [0, .4]], 40);
+  const spout = group(root, .062, .408, 0);
+  spout.rotation.x = Math.PI / 2;
+  cyl(spout, white, .014, .011, .07, 0, 0, .03, 16);
+  turned(root, white, [[.016, .408], [.02, .412], [.02, .43], [.016, .434], [0, .434], [0, .408]], 24);
+  return root;
+}
+
 export const whiteDevices = new Map([
   ['ceiling-light-white', ceiling], ['downlight-white', downlight],
   ['pendant-light-white', pendant], ['light-strip-white', strip],
@@ -195,4 +296,8 @@ export const whiteDevices = new Map([
   ['contact-sensor-white', contact], ['smoke-sensor-white', smoke],
   ['bath-heater-white', bathHeater], ['air-purifier-white', airPurifier],
   ['exhaust-fan-white', exhaustFan], ['smart-plug-white', smartPlug],
+  ['electricity-meter-white', electricityMeter], ['gas-meter-white', gasMeter],
+  ['air-quality-monitor-white', airQualityMonitor], ['camera-white', camera],
+  ['gas-safety-sensor-white', gasSafety], ['water-leak-sensor-white', waterLeak],
+  ['climate-sensor-white', climateCombo], ['water-purifier-white', waterPurifier],
 ]);

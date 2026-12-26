@@ -2,6 +2,7 @@
  * Home Assistant WebSocket client (standalone token or authenticated add-on).
  * @see https://developers.home-assistant.io/docs/api/websocket
  */
+import { metricTouchesEntity, refreshMetricDevices } from './metric-device.js';
 
 export class HomeAssistantClient {
   constructor({ canCallService = null } = {}) {
@@ -453,6 +454,11 @@ export function applyHaStateToDevice(dev, state) {
     if (attrs.friendly_name && !dev.nameLocked) dev.name = attrs.friendly_name;
   } else if (domain === 'scene' || domain === 'script') {
     dev.stateText = state.state; dev.on = domain === 'script' && state.state === 'on';
+  } else if (domain === 'camera') {
+    // Cameras stream on their own; entity_picture snapshots are read from the
+    // live attributes at render time and never persisted.
+    dev.stateText = state.state;
+    dev.on = state.state !== 'off';
   }
   return dev;
 }
@@ -465,6 +471,8 @@ export function syncDevicesFromHa(devices, ha) {
     if (remote) applyHaStateToDevice(dev, remote);
     else if (ha.ready) dev.haUnavailable = true;
   }
+  // Multi-metric devices also read their secondary bound entities.
+  refreshMetricDevices(devices, id => ha.getState(id));
   return devices;
 }
 
@@ -475,13 +483,15 @@ export function getHaDeviceStateVersion(dev) {
 }
 
 /** Apply one HA event to every local device bound to the entity. */
-export function applyHaEventToDevices(devices, entityId, haState) {
-  const bound = (Array.isArray(devices) ? devices : []).filter((dev) => dev?.entityId === entityId);
+export function applyHaEventToDevices(devices, entityId, haState, getState = null) {
+  const bound = (Array.isArray(devices) ? devices : []).filter(
+    (dev) => dev?.entityId === entityId || metricTouchesEntity(dev, entityId));
   for (const dev of bound) {
     if (haState) applyHaStateToDevice(dev, haState);
     else dev.haUnavailable = true;
     haDeviceStateVersions.set(dev, getHaDeviceStateVersion(dev) + 1);
   }
+  if (getState) refreshMetricDevices(bound, getState);
   return bound;
 }
 
@@ -495,5 +505,6 @@ export function deviceTypeFromEntity(entityId) {
   if (domain === "fan") return "fan";
   if (domain === 'climate') return 'climate';
   if (domain === "scene" || domain === 'script') return "scene";
+  if (domain === 'camera') return 'camera';
   return "switch";
 }

@@ -105,17 +105,22 @@ const appliances = {
   'air-purifier': { type: 'fan', mount: 'floor', height: 0 },
   'exhaust-fan': { type: 'fan', mount: 'ceiling', height: 2.35 },
   'smart-plug': { type: 'switch', mount: 'wall', height: .3 },
+  'water-purifier': { type: 'switch', mount: 'floor', height: 0 },
+  'camera': { type: 'camera', mount: 'wall', height: 1.9 },
 };
+// Multi-metric wall sensors share the temperature sensor's installation.
+const metricModels = { 'electricity-meter': 1.5, 'gas-meter': 1.5, 'air-quality-monitor': 1.5,
+  'gas-safety-sensor': 1.5, 'climate-sensor': 1.5 };
 
 test('white devices match real mount bounds and have isolated light emitters', () => {
-  assert.equal(DEVICE_MODELS.length, 12);
+  assert.equal(DEVICE_MODELS.length, 20);
   assert.deepEqual(new Set(DEVICE_MODELS.map(v => v.id)), new Set(whiteDevices.keys()));
   for (const model of DEVICE_MODELS) {
     const { id, groupId, groupName, name, type, mount, category, lightDrop } = model;
     assert.equal(deviceModel(groupId), model, 'legacy device IDs resolve to white models');
     assert.equal(id, groupId + '-white');
     assert.equal(name, '基础白模' + groupName);
-    const wallHeight = { 'temperature-sensor': 1.5, 'motion-sensor': 2.2, 'contact-sensor': 2 }[groupId];
+    const wallHeight = { 'temperature-sensor': 1.5, 'motion-sensor': 2.2, 'contact-sensor': 2, 'water-leak-sensor': 0, ...metricModels }[groupId];
     const appliance = appliances[groupId];
     if (appliance) {
       assert.equal(category, 'appliances');
@@ -124,9 +129,9 @@ test('white devices match real mount bounds and have isolated light emitters', (
       assert.deepEqual(compatibleDeviceModels({ type }).map(m => m.groupId).sort(),
         Object.keys(appliances).filter(key => appliances[key].type === type).sort());
     } else {
-      const sensor = groupId.endsWith('-sensor');
+      const sensor = groupId.endsWith('-sensor') || metricModels[groupId];
       assert.equal(category, sensor ? 'sensors' : 'lighting');
-      assert.equal(type, !sensor ? 'light' : groupId === 'temperature-sensor' ? 'sensor' : 'binary_sensor');
+      assert.equal(type, !sensor ? 'light' : groupId === 'temperature-sensor' || metricModels[groupId] ? 'sensor' : 'binary_sensor');
       assert.equal(mount === 'ceiling', wallHeight === undefined);
     }
     const box = checkGeometry(id, () => cachedModel(whiteDevices.get(id)), type === 'light');
@@ -170,8 +175,10 @@ test('white collection: catalog search, thumbnails, placement, undo/redo and SQL
       const click = selector => hasTouch ? page.tap(selector) : page.click(selector);
       const snapshot = () => page.evaluate(async () => {
         const floor = (await import('/js/floors.js')).captureCurrentFloorData();
+        // The center placement can produce -0 on either axis; normalize it.
+        const axis = value => value + 0 || 0;
         return [...floor.furniture, ...floor.devices].map(({ id, name, type, modelId, x, y, z }) =>
-          ({ id, name, model: modelId || type, x, y, z }));
+          ({ id, name, model: modelId || type, x: axis(x), y: axis(y), z: axis(z) }));
       });
       await page.goto('/');
       await ready();
@@ -179,7 +186,7 @@ test('white collection: catalog search, thumbnails, placement, undo/redo and SQL
       const original = await snapshot(), expected = [];
       assert.deepEqual(original.map(item => item.model), ['sofa', 'sofaOak']);
       const capture = await page.evaluateHandle(async () => (await import('/js/floors.js')).captureCurrentFloorData);
-      for (const [workspace, count] of Object.entries({ furnish: 15, appliances: 12, lighting: 4, sensors: 4 })) {
+      for (const [workspace, count] of Object.entries({ furnish: 15, appliances: 14, lighting: 4, sensors: 10 })) {
         const available = models.filter(m => m.workspace === workspace);
         const choices = available.filter(m => !hasTouch || sample.includes(m.id));
         // The appliance catalog contains both furniture and device-model rows.
@@ -262,7 +269,7 @@ test('white collection: catalog search, thumbnails, placement, undo/redo and SQL
           }
         }
       }
-      assert.equal(expected.length, hasTouch ? sample.length : 67);
+      assert.equal(expected.length, hasTouch ? sample.length : 75);
       const placed = await snapshot();
       assert.deepEqual(placed.slice(0, original.length), original);
       assert.deepEqual(placed.slice(original.length).map(item => item.model), expected);

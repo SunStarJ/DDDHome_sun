@@ -6,7 +6,7 @@ import { createGroupedCatalog } from './catalog-groups.js';
 
 export const DEVICE_CATALOG_MIME = 'application/x-smart-home-device';
 export const DEVICE_CATALOG_TEXT_PREFIX = 'smart-home-device:';
-export const DEVICE_CATALOG_DOMAINS = Object.freeze(['light', 'sensor', 'binary_sensor', 'switch', 'cover', 'fan', 'climate', 'scene']);
+export const DEVICE_CATALOG_DOMAINS = Object.freeze(['light', 'sensor', 'binary_sensor', 'switch', 'cover', 'fan', 'climate', 'scene', 'camera']);
 export const LOCAL_DEVICE_TEMPLATES = Object.freeze(DEVICE_MODELS.map(model => ({ type: model.type, name: model.name, modelId: model.id })));
 let hooks = {}, catalog, selectedTemplate = null;
 const presses = new Map();
@@ -20,6 +20,11 @@ const dimensions = {
   'contact-sensor-white': '高度 9 cm', 'smoke-sensor-white': '直径 16 cm',
   'bath-heater-white': '顶装 · 60 × 30 cm', 'air-purifier-white': '落地 · 高 64 cm',
   'exhaust-fan-white': '顶装 · 边长 30 cm', 'smart-plug-white': '墙装 · 86 型',
+  'electricity-meter-white': '墙装 · 17 × 10 cm · 多指标', 'gas-meter-white': '墙装 · 16 × 11 cm · 解析账单属性',
+  'air-quality-monitor-white': '墙装 · 9 cm 见方 · 多指标',
+  'camera-white': '墙装 · 高 19 cm · 快照卡片', 'gas-safety-sensor-white': '墙装 · 10 cm 见方 · 浓度 + 状态',
+  'water-leak-sensor-white': '落地 · 直径 7 cm', 'climate-sensor-white': '墙装 · 13 × 9 cm · 温度 + 湿度',
+  'water-purifier-white': '台面/落地 · 高 43 cm · TDS + 滤芯',
 };
 function deviceGroup({ groupId, groupName, id, type, name, variant }) {
   const model = { type, modelId: id, name, label: variant, detail: dimensions[id] };
@@ -52,6 +57,14 @@ const whiteThumbnails = {
   'motion-sensor-white': '<circle cx="48" cy="32" r="24"/><circle cx="48" cy="32" r="16" fill="#c5d2dd"/><circle cx="48" cy="32" r="13" fill="#e2e8ee"/><path fill="none" stroke="#fff" d="M40 30q1-5 6-6"/>',
   'contact-sensor-white': '<rect x="28" y="8" width="23" height="48" rx="11"/><rect x="56" y="14" width="13" height="36" rx="6"/><path d="M41 32h7m11 0h5"/>',
   'smoke-sensor-white': '<ellipse cx="48" cy="21" rx="26" ry="10" fill="#d5dfe7"/><rect x="24" y="24" width="48" height="20" rx="8" fill="#adbdcb"/><path stroke="#f8fafc" d="M29 27v11m8-11v11m11-11v11m11-11v11m8-11v11"/><ellipse cx="48" cy="24" rx="29" ry="9"/><ellipse cx="48" cy="42" rx="26" ry="10"/><ellipse cx="48" cy="42" rx="8" ry="3" fill="#d5dfe7"/>',
+  'electricity-meter-white': '<rect x="17" y="14" width="62" height="37" rx="5" fill="#e2e8ee"/><rect x="12" y="17" width="68" height="31" rx="4"/><rect x="19" y="21" width="38" height="13" rx="2" fill="#8e9fb1"/><path d="M36 22l-5 8h4l-1 5 5-7h-4z" fill="#f8fafc"/><circle cx="65" cy="24" r="2" fill="#f8fafc"/><circle cx="65" cy="31" r="2" fill="#f8fafc"/><rect x="20" y="38" width="52" height="8" rx="2" fill="#c3d0dc"/><path d="M24 42h32" stroke="#8e9fb1"/>',
+  'gas-meter-white': '<rect x="18" y="13" width="60" height="38" rx="5" fill="#e2e8ee"/><rect x="13" y="16" width="66" height="32" rx="4"/><rect x="27" y="21" width="34" height="11" rx="2" fill="#8e9fb1"/><path d="M42 21.5c2 2.2 4 3.4 4 5.4a4 4 0 0 1-8 0c0-1 .6-1.9 1.4-2.9.3 1 .9 1.6 1.7 1.7-.5-1.5-.2-3.4.9-4.2Z" fill="#f8fafc"/><rect x="22" y="36" width="44" height="7" rx="2" fill="#c3d0dc"/><rect x="9" y="27" width="7" height="10" rx="2"/><rect x="74" y="27" width="7" height="10" rx="2"/>',
+  'air-quality-monitor-white': '<rect x="27" y="12" width="42" height="42" rx="9" fill="#e2e8ee"/><rect x="22" y="15" width="44" height="36" rx="8"/><rect x="29" y="21" width="30" height="17" rx="3" fill="#8e9fb1"/><path d="M33 30h7m1-3h5m1 4h4m1-6h3" stroke="#f8fafc" stroke-width="1.6" stroke-linecap="round"/><path d="M31 41h26M31 45h18" stroke="#c3d0dc" stroke-width="2.4" stroke-linecap="round"/>',
+  'camera-white': '<rect x="30" y="10" width="36" height="36" rx="7" fill="#e2e8ee"/><rect x="25" y="13" width="38" height="30" rx="6"/><path d="M36 24a12 12 0 1 1 0 9" fill="none" stroke="#f8fafc" stroke-width="2"/><circle cx="41" cy="28.5" r="5" fill="#8e9fb1"/><circle cx="41" cy="28.5" r="2" fill="#f8fafc"/><circle cx="55" cy="20" r="1.8" fill="#f8fafc"/><path d="M44 46v6m-8-4 3 5m13-5-3 5" stroke="#c3d0dc" stroke-width="2" stroke-linecap="round"/>',
+  'gas-safety-sensor-white': '<rect x="27" y="12" width="42" height="42" rx="8" fill="#e2e8ee"/><rect x="22" y="15" width="44" height="36" rx="7"/><path d="M30 24h36M30 31h36M30 38h36M30 45h36" stroke="#c3d0dc" stroke-width="3" stroke-linecap="round"/><path d="M48 20c3 3.4 6 5.4 6 8.6a6 6 0 0 1-12 0c0-1.9.9-3.6 2.2-5.2.4 1.7 1.3 2.7 2.8 2.9-.6-1.7-.2-4.1 1-6.3Z" fill="#f8fafc"/><circle cx="60" cy="21" r="2" fill="#f8fafc"/>',
+  'water-leak-sensor-white': '<ellipse cx="48" cy="44" rx="26" ry="6" fill="#c3d0dc"/><path d="M25 42a23 12 0 0 1 46 0v-8a23 12 0 0 0-46 0Z" fill="#8e9fb1"/><ellipse cx="48" cy="34" rx="23" ry="12"/><ellipse cx="48" cy="32" rx="17" ry="8" fill="#e2e8ee"/><circle cx="48" cy="32" r="3" fill="#8e9fb1"/><path d="M70 30q4 2 0 4" stroke="#c3d0dc" stroke-width="2" fill="none"/>',
+  'climate-sensor-white': '<rect x="26" y="16" width="44" height="32" rx="6" fill="#e2e8ee"/><rect x="21" y="19" width="46" height="26" rx="5"/><rect x="28" y="25" width="12" height="14" rx="2" fill="#8e9fb1"/><rect x="46" y="25" width="12" height="14" rx="2" fill="#8e9fb1"/><path d="M33 28v8m2-7v6m6-6 3 8m0-8-3 8" stroke="#f8fafc" stroke-width="1.5" stroke-linecap="round"/>',
+  'water-purifier-white': '<rect x="34" y="26" width="28" height="30" rx="5" fill="#e2e8ee"/><rect x="29" y="29" width="30" height="24" rx="4"/><path d="M36 34h16M36 40h16M36 46h16" stroke="#c3d0dc" stroke-width="2.4" stroke-linecap="round"/><rect x="32" y="12" width="32" height="10" rx="4"/><ellipse cx="48" cy="22" rx="14" ry="4" fill="#8e9fb1"/><path d="M58 16h8v5h-6" stroke="#f8fafc" stroke-width="2" fill="none"/><path d="M64 24q4 2 0 4" stroke="#c3d0dc" stroke-width="1.6" fill="none"/><path d="M42 56v4h12v-4" stroke="#c3d0dc" stroke-width="2" fill="none"/>',
 };
 
 export function deviceThumbnail(template) {

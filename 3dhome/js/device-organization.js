@@ -9,11 +9,11 @@ export const DEVICE_LAYERS = Object.freeze([
   { id: 'devices', name: '设备' },
 ]);
 const layerIds = new Set(DEVICE_LAYERS.map(layer => layer.id));
-const editableFields = ['id', 'type', 'name', 'nameLocked', 'room', 'roomAuto', 'zoneId', 'x', 'y', 'z', 'entityId', 'layerId', 'collectionId', 'modelId', 'rotY', 'scale', 'label'];
+const editableFields = ['id', 'type', 'name', 'nameLocked', 'room', 'roomAuto', 'zoneId', 'x', 'y', 'z', 'entityId', 'layerId', 'collectionId', 'modelId', 'rotY', 'scale', 'label', 'metricBindings', 'sensorIcon'];
 const runtimeDevices = new WeakMap();
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const coordinate = value => Number.isFinite(Number(value)) ? Number(value) : 0;
-export const defaultDeviceLayer = type => ({ light: 'lighting', cover: 'curtains', sensor: 'env', climate: 'env', binary_sensor: 'security' }[type] || 'devices');
+export const defaultDeviceLayer = type => ({ light: 'lighting', cover: 'curtains', sensor: 'env', climate: 'env', binary_sensor: 'security', camera: 'security' }[type] || 'devices');
 
 // Preview combines two categories without rewriting saved layers or editor filters.
 export const previewLayerId = layerId => layerId === 'curtains' ? 'devices' : layerId;

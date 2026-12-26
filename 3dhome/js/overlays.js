@@ -47,6 +47,7 @@ import { currentDeviceRecords } from './device-runtime.js';
 import { AREA_FILL_COLOR, AREA_FILL_TRANSPARENCY, areaFillOverrides, assignDeviceArea, captureAreas, hasBoundary, followsPosition } from './areas.js';
 import { polygonArea } from './draw-geom.js';
 import { climateActivity, deviceModel, labelSettings, HVAC_MODE_NAMES, DEVICE_TYPE_NAMES } from './device-presentation.js';
+import { metricLabelValue } from './metric-device.js';
 import { previewLabelStyle, paintLabelContent, labelCenter, measureSmartLabel, placeLeaderFace } from './label-style.js';
 import { createSmartLabels } from './smart-labels.js';
 import { projectFurnitureLabels } from './furniture-labels.js';
@@ -258,6 +259,10 @@ export function syncDeviceLight(dev) {
 
 export function formatLabel(dev) {
   if (dev.entityId && (dev.haUnavailable || !isDeviceOnlineHook(dev))) return { name: dev.name || '设备', value: '离线', on: !!dev.on };
+  // Multi-metric meters fall back to the persisted stateText snapshot when
+  // no live view has been computed yet (stored floors, all-floor mode).
+  const metric = metricLabelValue(dev);
+  if (metric) return metric;
   if (dev.type === 'scene') return { name: dev.name || '场景', value: dev.stateText === '已激活' ? '已激活' : '场景', on: false };
   if (dev.type === 'cover') return { name: dev.name || '窗帘', value: `${Math.round(dev.brightness ?? 0)}%`, on: (dev.brightness ?? 0) > 0 };
   if (dev.type === 'fan') return { name: dev.name || '风扇', value: dev.on ? `${Math.round(dev.brightness ?? 0)}%` : '关', on: !!dev.on };
@@ -272,6 +277,10 @@ export function formatLabel(dev) {
     const v = dev.stateText != null && dev.stateText !== "" ? dev.stateText : "—";
     const u = dev.unit || "";
     return { name: dev.name || "传感器", value: `${v}${u ? " " + u : ""}`, on: true };
+  }
+  if (dev.type === "camera") {
+    const states = { idle: "待机", recording: "录制中", streaming: "直播中", off: "关闭" };
+    return { name: dev.name || "摄像头", value: states[dev.stateText] || dev.stateText || "—", on: dev.stateText !== "off" };
   }
   if (dev.type === "binary_sensor") {
     const on = dev.on || dev.stateText === "on";
@@ -333,7 +342,17 @@ function deviceMarkerTypeName(type) {
     binary_sensor: "警",
     cover: "帘",
     fan: "风",
+    camera: "摄",
   }[type] || "设";
+}
+
+// Plan markers stay single glyphs; meters announce their utility.
+function deviceMarkerText(item) {
+  const group = deviceModel(item?.modelId)?.groupId;
+  return ({ 'electricity-meter': '电', 'gas-meter': '气', 'air-quality-monitor': '空',
+    'gas-safety-sensor': '燃', 'water-leak-sensor': '水', 'climate-sensor': '温',
+    'water-purifier': '净' })[group]
+    || deviceMarkerTypeName(item?.type || 'light');
 }
 
 export function rebuildDeviceEditMarkers() { rebuildDeviceLabels(); }
@@ -493,7 +512,7 @@ function refreshLabelFaces(style, narrow) {
   narrowLabels = narrow;
   for (const [id, el] of labelEls) {
     const item = labelItems.get(id);
-    paintLabelContent(el, style, item, deviceMarkerTypeName(item.type || 'light'));
+    paintLabelContent(el, style, item, deviceMarkerText(item));
     // A folded leader owns its pin and line, including while expanding.
     // Style changes can happen without rebuilding the device list.
     const external = item.expandedMember && style !== 'leader';
