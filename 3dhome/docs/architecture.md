@@ -131,6 +131,8 @@
 - 编辑模式中对象选择取决于所属画布层的显示与锁定，独立于正在浏览的目录。设备模型加入现有实体拾取与虚线选择框，缩放固定安装点；无模型只生成编辑 DOM 占位，不生成可在预览中拾取的虚构模型。区域填充仍可单击选中、双击编辑，拾取优先级低于模型与墙体。右键单击返回选择，右键拖动仍用于导航。
 - 区域常态填色用 `zones[].fillColor`、`fillTransparency` 保存，默认值 `#3A4A5C`、84% 透明度可省略。编辑及安防预览中，报警优先标红，解除后恢复常态填色。安防区域支持绑定 `binary_sensor` 或 `switch`；绑定后的触发状态直接读取 HA 实体，不要求额外放置设备。未绑定时保留区域内传感器自动判定；显式绑定实体缺失或关闭时不回退到其它传感器。
 - All 隐藏设备与合集标签、设备引导线和溢出入口，保留各楼层灯光与发光反馈。楼层引线独立于设备标注，随视角更新。点击引线旁的楼层名只筛选该层场景，不改变 `activeFloorId` 和 `showAllFloors`。点击顶部楼层按钮或画布上的楼层模型才调用 `switchToFloor`；拖动不切层，点中设备也只进入对应楼层。灯光使用楼层限定的运行时 ID，保持原快照 ID 不变。HA 事件只更新显示副本，不把 All 设备写回当前楼层。
+- 多指标专用模型由 `js/metric-device.js` 统一定义：电费、燃气费、空气质量、燃气安全、温湿度一体与净水器在设备上保存可选 `metricBindings`（角色 → 实体 ID），绑定优先角色（净水器为电源开关）同时派生为经典 `entityId`，绑定编辑在 `js/metric-bindings-panel.js` 中按角色选择实体并进入 deviceOrganization 历史。账单类解析燃气实体的 `records/summary/arrears_amount/tier_pricing` 属性，默认展示当月记录；空气质量和燃气安全按代码中集中可调的阈值给出 优/良/注意/差 与 正常/注意/警报 评级，缺失实体或未知单位安全降级。净水器为通用模型：滤芯槽位 1–5 只渲染已绑定项，热罐温度/出热水/加热控制仅在绑定后出现，冲洗与加热走标准 `switch` 服务，不虚构能力。运行时视图缓存在 `device.metricView`，与 HA 事件同步刷新，但快照、导出与 SQLite 永不保存该字段。摄像头为独立 `camera` 域设备（白模 + 快照卡片），卡片在运行时读取 `entity_picture` 并按 HA 地址解析，加载失败或无快照时显示占位；带签名的时间戳 URL 只存在于当前 `<img>`，不写入设备、布局或测试夹具，也不发起云台等不存在的能力调用。水浸为落地 `binary_sensor` 白模，按 `moisture` 类或模型给出「未检测到水／检测到漏水」。
+- 自定义传感器的可选图标保存为设备字段 `sensorIcon`（合法键白名单见 `js/glyph-paths.js` 的 `SENSOR_ICON_KEYS`，导入校验拒绝未知键）。`js/sensor-icon-panel.js` 在编辑模式提供可搜索、分组的图标选择器（空气/PM2.5/CO₂、水/水浸/净水、照度、噪音、电/功率/电池及温湿度、烟雾、燃气、人体、门磁等），选择与恢复默认均进入 deviceOrganization 撤销历史。`deviceGlyph` 的优先级为：用户选择 → 传感器按 device_class/单位/名称的建议 → 模型与类型默认；所有消费点（标签、列表、设备栏、合集、占位图）共用该函数，保证各区显示一致；旧布局未设置该字段时保持原有行为。
 
 ## 改功能时看哪里
 
@@ -150,6 +152,7 @@ AI 数据流为「本地裁切 → 校验并保存结构 → 可选家具识别 
 | 设备目录与放置 | `js/device-catalog.js`、`js/device-drag.js`、`js/editor.js` |
 | 设备预览分类、合集与组织历史 | `js/device-organization.js`、`js/device-organization-history.js`、`js/collection-panel.js` |
 | 设备状态与 HA 连接 | `js/device-state.js`、`js/devices-panel.js`、`js/ha-client.js` |
+| 多指标模型（电费/燃气/空气/燃气安全/温湿度）与摄像头卡片 | `js/metric-device.js`、`js/metric-bindings-panel.js`、`js/device-cards.js` |
 | 本层场景管理 | `js/floor-scene-tags.js`、`js/entity-picker.js` |
 | 标签与区域 UI | `js/overlays.js`、`js/zones.js` |
 | 家具造型与动画 | `js/furniture-geometry.js`、`js/furniture.js` |
