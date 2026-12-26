@@ -1,0 +1,72 @@
+/** Offline tests for the custom sensor icon field and glyph mapping. */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { glyphs, SENSOR_ICON_CATALOG, SENSOR_ICON_KEYS } from '../js/glyph-paths.js';
+import { deviceGlyph, suggestSensorIcon } from '../js/device-glyphs.js';
+import { validateDevicePresentation } from '../js/device-presentation.js';
+import { captureDeviceOrganization, restoreDeviceOrganization } from '../js/device-organization.js';
+import { cloneFloorSnapshot } from '../js/floor-data.js';
+
+test('every catalog icon resolves to a real glyph path', () => {
+  for (const section of SENSOR_ICON_CATALOG) {
+    assert.ok(section.group);
+    assert.ok(section.icons.length);
+    for (const icon of section.icons) {
+      assert.ok(glyphs[icon.key], icon.key + ' has a path');
+      assert.ok(icon.name, icon.key + ' is named');
+    }
+  }
+  // The air/water/light/sound/electricity families the picker promises.
+  const keys = new Set(SENSOR_ICON_CATALOG.flatMap(section => section.icons.map(icon => icon.key)));
+  for (const key of ['air', 'pm25', 'co2', 'water', 'flood', 'filter', 'brightness', 'noise',
+    'electricity', 'power', 'battery', 'sensor', 'smoke', 'gas', 'motion', 'contact']) {
+    assert.ok(keys.has(key), key + ' is selectable');
+  }
+});
+
+test('an explicit sensorIcon overrides every default', () => {
+  assert.equal(deviceGlyph({ type: 'sensor', sensorIcon: 'pm25', deviceClass: 'temperature' }), glyphs.pm25);
+  assert.equal(deviceGlyph({ type: 'binary_sensor', sensorIcon: 'contact', deviceClass: 'moisture' }), glyphs.contact);
+  // Other device types keep their dedicated artwork even with a stray field.
+  assert.equal(deviceGlyph({ type: 'light', sensorIcon: 'co2' }), glyphs.light);
+  assert.equal(deviceGlyph({ type: 'camera', modelId: 'camera-white', sensorIcon: 'co2' }), glyphs.camera);
+});
+
+test('suggestions follow device class, unit and name', () => {
+  const cases = [
+    [{ deviceClass: 'pm25' }, 'pm25'], [{ deviceClass: 'carbon_dioxide' }, 'co2'],
+    [{ deviceClass: 'illuminance' }, 'brightness'], [{ deviceClass: 'noise' }, 'noise'],
+    [{ deviceClass: 'battery' }, 'battery'], [{ deviceClass: 'power' }, 'power'],
+    [{ deviceClass: 'energy' }, 'electricity'], [{ deviceClass: 'moisture' }, 'flood'],
+    [{ deviceClass: 'temperature' }, 'sensor'], [{ deviceClass: 'humidity' }, 'humidity'],
+    [{ deviceClass: 'smoke' }, 'smoke'], [{ deviceClass: 'gas' }, 'gas'],
+    [{ deviceClass: 'motion' }, 'motion'], [{ deviceClass: 'door' }, 'contact'],
+    [{ name: '厨房水表' }, 'water'], [{ name: '净水器 TDS' }, 'filter'],
+    [{ name: '客厅空气质量' }, 'air'], [{ unit: 'ppm', name: '二氧化碳' }, 'co2'],
+  ];
+  for (const [device, key] of cases) assert.equal(suggestSensorIcon(device), key, JSON.stringify(device));
+  assert.equal(suggestSensorIcon({ name: '随便' }), null);
+  // Suggestions only steer sensors; lights and meters keep their own glyphs.
+  assert.equal(deviceGlyph({ type: 'sensor', deviceClass: 'pm25' }), glyphs.pm25);
+  assert.equal(deviceGlyph({ type: 'light', deviceClass: 'pm25' }), glyphs.light);
+  assert.equal(deviceGlyph({ type: 'sensor', modelId: 'electricity-meter-white' }), glyphs.electricity);
+});
+
+test('sensorIcon validates on import and stays optional', () => {
+  validateDevicePresentation({ type: 'sensor', sensorIcon: 'flood' });
+  validateDevicePresentation({ type: 'binary_sensor' });
+  assert.throws(() => validateDevicePresentation({ type: 'sensor', sensorIcon: 'nope' }), /传感器图标无效/);
+  assert.throws(() => validateDevicePresentation({ type: 'sensor', sensorIcon: 7 }), /传感器图标无效/);
+});
+
+test('sensorIcon joins undo history and floor snapshots', () => {
+  const state = { devices: [{ id: 's1', type: 'sensor', name: '水质', sensorIcon: 'flood' }], deviceCollections: [] };
+  const before = captureDeviceOrganization(state);
+  assert.equal(before.devices[0].sensorIcon, 'flood');
+  state.devices[0].sensorIcon = 'co2';
+  restoreDeviceOrganization(state, before);
+  assert.equal(state.devices[0].sensorIcon, 'flood');
+
+  const floor = cloneFloorSnapshot({ id: 'f', devices: [{ id: 's1', type: 'sensor', sensorIcon: 'co2' }] });
+  assert.equal(floor.devices[0].sensorIcon, 'co2');
+});
