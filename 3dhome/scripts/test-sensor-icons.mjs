@@ -52,6 +52,22 @@ test('suggestions follow device class, unit and name', () => {
   assert.equal(deviceGlyph({ type: 'sensor', modelId: 'electricity-meter-white' }), glyphs.electricity);
 });
 
+test('combined thermo-hygrometers suggest the 温湿度 icon before humidity', () => {
+  // The combination rule outranks the single-word humidity rule.
+  assert.equal(suggestSensorIcon({ name: '温湿度传感器' }), 'sensor');
+  assert.equal(suggestSensorIcon({ name: '主卧温湿度传感器' }), 'sensor');
+  assert.equal(suggestSensorIcon({ name: '客厅温湿度' }), 'sensor');
+  assert.equal(suggestSensorIcon({ name: 'Temperature and Humidity' }), 'sensor');
+  assert.equal(suggestSensorIcon({ entityId: 'sensor.study_temperature_humidity' }), 'sensor');
+  // Plain humidity and plain temperature keep their own icons.
+  assert.equal(suggestSensorIcon({ name: '相对湿度传感器' }), 'humidity');
+  assert.equal(suggestSensorIcon({ name: '湿度' }), 'humidity');
+  assert.equal(suggestSensorIcon({ name: '卧室温度' }), 'sensor');
+  // An explicit choice still overrides the combined suggestion.
+  assert.equal(deviceGlyph({ type: 'sensor', name: '温湿度传感器', sensorIcon: 'humidity' }), glyphs.humidity);
+  assert.equal(deviceGlyph({ type: 'sensor', name: '温湿度传感器' }), glyphs.sensor);
+});
+
 test('sensorIcon validates on import and stays optional', () => {
   validateDevicePresentation({ type: 'sensor', sensorIcon: 'flood' });
   validateDevicePresentation({ type: 'binary_sensor' });

@@ -5,6 +5,10 @@ export { glyphs, SENSOR_ICON_CATALOG, SENSOR_ICON_KEYS } from './glyph-paths.js'
 
 /** Default suggestions from device_class, unit or the friendly name. */
 const SUGGESTION_RULES = [
+  // A combined thermometer/hygrometer reads as 温湿度 before either word
+  // alone matches the humidity rule below.
+  [/温湿度|温湿/i, 'sensor'],
+  [/^(?=.*temperature)(?=.*humidity)/i, 'sensor'],
   [/pm25|pm2\.?5|particulate|颗粒/i, 'pm25'],
   [/carbon_dioxide|co2|二氧化碳/i, 'co2'],
   [/tvoc|voc|甲醛|有机物/i, 'air'],
