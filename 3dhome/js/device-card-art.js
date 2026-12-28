@@ -397,7 +397,7 @@ drawings['air-quality-monitor'] = `
   <rect x="70" y="10" width="160" height="166" rx="34" fill="url(#@metal)"/>
   <rect x="70" y="2" width="160" height="164" rx="33" fill="url(#@shell)" stroke="#d6e5fa"/>
   <rect x="84" y="16" width="132" height="136" rx="24" fill="url(#@dark)" stroke="url(#@edge)" stroke-width="2"/>
-  <g class="fan-rotor" transform="translate(150 76)">
+  <g transform="translate(150 76)"><g class="fan-rotor">
     <circle r="44" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="2" stroke-dasharray="3 6"/>
     <circle r="30" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="2.4" stroke-dasharray="2 7"/>
     <circle r="7" fill="currentColor" fill-opacity=".85"/>
@@ -405,7 +405,7 @@ drawings['air-quality-monitor'] = `
     <path d="M7 0C26-6 34 18 16 22 16 10 12 4 7 0Z" fill="currentColor" fill-opacity=".65"/>
     <path d="M0 7C6 26-18 34-22 16-10 16-4 12 0 7Z" fill="currentColor" fill-opacity=".65"/>
     <path d="M-7 0C-26 6-34-18-16-22c0 12 4 18 9 22Z" fill="currentColor" fill-opacity=".65"/>
-  </g>
+  </g></g>
   <path d="M104 132h92M104 146h64" stroke="#7e97b3" stroke-width="6" stroke-linecap="round"/>
   <circle cx="196" cy="139" r="5" fill="currentColor" fill-opacity=".8"/>`;
 

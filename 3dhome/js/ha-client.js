@@ -487,6 +487,9 @@ export function applyHaEventToDevices(devices, entityId, haState, getState = nul
   const bound = (Array.isArray(devices) ? devices : []).filter(
     (dev) => dev?.entityId === entityId || metricTouchesEntity(dev, entityId));
   for (const dev of bound) {
+    // Secondary role entities (e.g. filter life) must never overwrite the
+    // primary fan/switch state, friendly name or in-flight write version.
+    if (dev.entityId !== entityId) continue;
     if (haState) applyHaStateToDevice(dev, haState);
     else dev.haUnavailable = true;
     haDeviceStateVersions.set(dev, getHaDeviceStateVersion(dev) + 1);

@@ -24,7 +24,7 @@
     "test:workflows": "node --test scripts/test-workflows.mjs",
     "test:demo": "node --test scripts/test-demo-home.mjs scripts/test-demo-home-ui.mjs",
     "test:home": "node --test --test-concurrency=1 scripts/test-home-journeys.mjs scripts/test-server-security.mjs",
-    "test:cards": "node --test --test-concurrency=1 scripts/test-device-cards.mjs scripts/test-metric-models.mjs scripts/test-light-card.mjs scripts/test-room-deck.mjs",
+    "test:cards": "node --test --test-concurrency=1 scripts/test-device-cards.mjs scripts/test-metric-models.mjs scripts/test-light-card.mjs scripts/test-room-deck.mjs scripts/test-environment-deck.mjs",
     "test:ai:e2e": "node scripts/test-ai-image.mjs && node scripts/test-ai-e2e.mjs",
     "test:collections": "node scripts/test-collection-controls.mjs && node --test scripts/test-collection-deck.mjs",
     "test:collection-editor": "node --test --test-concurrency=1 scripts/test-collection-members-ui.mjs scripts/test-collection-canvas.mjs scripts/test-collection-position.mjs scripts/test-collection-locate.mjs",

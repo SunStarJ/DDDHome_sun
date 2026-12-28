@@ -9,7 +9,7 @@ import { canEditKind } from './canvas-layers.js';
 import { transactDeviceOrganization } from './device-organization-history.js';
 import { metricBindingsOf, metricSpecFor, primaryEntityId, refreshMetricDevice, refreshMetricDevices } from './metric-device.js';
 
-let fieldset, list, hooks = {}, builtSpecId = null;
+let fieldset, list, legend, hint, hooks = {}, builtSpecId = null;
 const current = () => state.devices.find(device => device.id === state.selectedDeviceId);
 const enabled = () => canEditKind('device') && !!current();
 
@@ -17,7 +17,9 @@ export function initMetricBindingsPanel(options = {}) {
   hooks = options;
   fieldset = document.createElement('fieldset');
   fieldset.className = 'device-metric-fields device-config-only';
-  fieldset.innerHTML = '<legend>计量绑定</legend><p class="field-hint">为每个指标选择一个 HA 传感器；主指标同时作为设备绑定显示。</p>';
+  fieldset.innerHTML = '<legend>计量绑定</legend><p class="field-hint"></p>';
+  legend = fieldset.querySelector('legend');
+  hint = fieldset.querySelector('.field-hint');
   list = document.createElement('div');
   list.className = 'metric-binding-list';
   fieldset.append(list);
@@ -95,6 +97,10 @@ export function syncMetricBindingsPanel(reset = false) {
   if (!spec) { builtSpecId = null; return; }
   if (builtSpecId !== spec.id) {
     list.replaceChildren(...spec.roles.map(role => roleRow(spec, role)));
+    legend.textContent = spec.auxiliary ? '滤芯绑定' : '计量绑定';
+    hint.textContent = spec.auxiliary
+      ? '为滤芯 1、2、3 分别选择独立的剩余寿命传感器（%）。电源与风量仍由上方设备绑定中的风扇（fan）实体控制。'
+      : '为每个指标选择一个 HA 传感器；主指标同时作为设备绑定显示。';
     builtSpecId = spec.id;
   }
   const bindings = metricBindingsOf(device);

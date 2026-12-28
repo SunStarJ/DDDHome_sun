@@ -36,6 +36,13 @@ export function suggestSensorIcon(device = {}) {
   return null;
 }
 
+/** Unselected default key: dedicated climate shells stay 温湿度 even after HA renames them. */
+export function defaultSensorIconKey(device = {}) {
+  const group = deviceModel(device.modelId)?.groupId ?? device.modelId;
+  if (group === 'temperature-sensor' || group === 'climate-sensor') return 'sensor';
+  return suggestSensorIcon(device);
+}
+
 /** Shared line icons for room cards, movable device markers and lists. */
 export function deviceGlyph(device) {
   // An explicit choice always wins for sensors; other types keep their
@@ -46,8 +53,8 @@ export function deviceGlyph(device) {
   if (device?.type === 'climate' && device.kind !== 'furniture') return glyphs.thermostat;
   if (device?.type !== 'light') {
     if (['sensor', 'binary_sensor'].includes(device?.type)) {
-      const suggested = suggestSensorIcon(device);
-      if (suggested && glyphs[suggested]) return glyphs[suggested];
+      const key = defaultSensorIconKey(device);
+      if (key && glyphs[key]) return glyphs[key];
     }
     const metricGroup = deviceModel(device.modelId)?.groupId ?? device.modelId;
     if (metricGroup === 'electricity-meter') return glyphs.electricity;

@@ -32,7 +32,7 @@ import { bindingOwners, changeBinding } from './entity-bindings.js';
 import { canEditKind } from './canvas-layers.js';
 import { initDeviceInspector, syncDeviceInspector } from './device-inspector.js';
 import { initMetricBindingsPanel, syncMetricBindingsPanel } from './metric-bindings-panel.js';
-import { metricSpecFor, refreshMetricDevice } from './metric-device.js';
+import { metricSpecFor, refreshMetricDevice, refreshMetricDevices } from './metric-device.js';
 import { WALL_H } from './constants.js';
 import { coverOptions, renderDeviceCard } from './device-cards.js';
 import { assignDeviceArea, deviceAreaName, deviceArea, followsPosition, hasBoundary } from './areas.js';
@@ -291,9 +291,9 @@ export function openPanel(id, { returnToCatalog = false, refreshOnly = false, re
   const isLight = dev.type === "light";
   const metric = metricSpecFor(dev);
   if (metric) refreshMetricDevice(dev, id => ha.getState(id));
-  // Metric devices derive their classic binding from the primary role.
+  // Primary metric roles derive entityId; auxiliary fan models keep their fan binding.
   const bindingField = $("entity-select")?.closest(".field");
-  if (bindingField) bindingField.hidden = !!metric;
+  if (bindingField) bindingField.hidden = !state.editMode || (!!metric && !metric.auxiliary);
   if ($("power-row")) $("power-row").style.display = isSensor || isBinary ? "none" : "";
   if ($("brightness-row")) $("brightness-row").style.display = isLight ? "" : "none";
   if ($("kelvin-row")) $("kelvin-row").style.display = isLight ? "" : "none";
@@ -924,6 +924,7 @@ export function initDevicesPanel() {
       for (const boundEntityId of boundEntityIds) {
         applyHaEventToDevices(state.devices, boundEntityId, ha.getState(boundEntityId), id => ha.getState(id));
       }
+      refreshMetricDevices(state.devices, id => ha.getState(id));
       for (const dev of state.devices.filter(item => item.entityId)) {
         const pending = haWriteTimers.get(dev.id);
         if (pending) clearTimeout(pending.timer);
@@ -940,6 +941,7 @@ export function initDevicesPanel() {
     const bound = applyHaEventToDevices(state.devices, entityId, haState, id => ha.getState(id));
     state.suppressHaWrite = false;
     for (const dev of bound) {
+      if (dev.entityId !== entityId) continue;
       const pending = haWriteTimers.get(dev.id);
       if (pending && pending.entityId === dev.entityId && canControl(dev)) {
         // A response to an earlier value must not discard the user's newer,

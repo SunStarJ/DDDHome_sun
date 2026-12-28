@@ -1,9 +1,10 @@
 import { state } from './state.js';
 import { currentDeviceRecords, furnitureDeviceRecord } from './device-runtime.js';
-import { matchesPreviewLayer } from './device-organization.js';
+import { matchesDevicePreviewLayer } from './device-organization.js';
 import { getPreviewFloorSlide, getPreviewFloorStack, isFloorSceneReady } from './floors.js';
 import { orbit, orthoCamera, requestRender, wrap } from './scene.js';
 import { deviceGlyph } from './device-glyphs.js';
+import { metricSpecFor } from './metric-device.js';
 import { bindDevicePress } from './device-press.js';
 import { initLabelStyleMenu } from './label-style.js';
 import { initRoomPower } from './room-power.js';
@@ -260,7 +261,11 @@ function paintRooms(deck, groups, environments, openPower) {
   return { cards, readings };
 }
 
-const isSwitch = dev => dev.kind === 'device' && ['light', 'fan', 'switch'].includes(dev.type);
+const isSwitch = dev => {
+  if (dev.kind !== 'device' || !['light', 'fan', 'switch'].includes(dev.type)) return false;
+  const metric = metricSpecFor(dev);
+  return !metric || !!metric.auxiliary;
+};
 
 export function initRoomDeck(hooks, schedule) {
   const deck = document.getElementById('room-deck');
@@ -321,7 +326,7 @@ export function initRoomDeck(hooks, schedule) {
   function activate(b, details) {
     if (!deck.contains(b) || deck.hidden || deck.inert || state.editMode || state.viewMode !== '3d'
       || !isFloorSceneReady() || deck.dataset.floor !== state.activeFloorId) return;
-    const device = currentDeviceRecords().find(d => d.id === b.dataset.device && matchesPreviewLayer(d.layerId, state.currentMode));
+    const device = currentDeviceRecords().find(d => d.id === b.dataset.device && matchesDevicePreviewLayer(d, state.currentMode));
     if (!device) return;
     if (device.kind === 'furniture') hooks.openFurnitureControls(device.object);
     else if (!details && isSwitch(device) && hooks.canControl(device)) hooks.toggleDevicePower(device.id);
@@ -393,7 +398,7 @@ export function initRoomDeck(hooks, schedule) {
     const sceneOpen = scenes.sync();
     // Keep the perspective endpoint framed until the switch is complete.
     const preview = !state.editMode && !state.showAllFloors && (state.viewMode === '3d' || state.viewTweening);
-    const devices = records.filter(d => matchesPreviewLayer(d.layerId, state.currentMode));
+    const devices = records.filter(d => matchesDevicePreviewLayer(d, state.currentMode));
     const environments = new Map();
     if (preview) {
       const samples = demoSamplesByArea(records);
@@ -408,8 +413,8 @@ export function initRoomDeck(hooks, schedule) {
     // has devices in this category. A collapsed deck still stays collapsed.
     const available = preview && !stage.classList.contains('workspace-has-dock')
       && (state.currentMode === 'env' || devices.length > 0 || state.floorsStore.some(floor => floor.id !== state.activeFloorId &&
-        (floor.devices.some(d => matchesPreviewLayer(d.layerId, state.currentMode)) ||
-          floor.furniture.some(f => matchesPreviewLayer(furnitureDeviceRecord(f)?.layerId, state.currentMode)))));
+        (floor.devices.some(d => matchesDevicePreviewLayer(d, state.currentMode)) ||
+          floor.furniture.some(f => matchesDevicePreviewLayer(furnitureDeviceRecord(f), state.currentMode)))));
     const sidebar = available && wide.matches;
     const compact = available && !wide.matches && !state.viewTweening && !slide && !stack;
     if ((!compact || sceneOpen) && dialog.open) dialog.close();

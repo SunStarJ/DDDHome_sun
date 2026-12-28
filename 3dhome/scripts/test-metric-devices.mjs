@@ -7,6 +7,7 @@ import {
   primaryEntityId, refreshMetricDevice,
 } from '../js/metric-device.js';
 import { validateDevicePresentation } from '../js/device-presentation.js';
+import { applyHaEventToDevices, getHaDeviceStateVersion } from '../js/ha-client.js';
 
 // Example fixtures only — real bindings are chosen per installation.
 const gridEntities = {
@@ -252,7 +253,7 @@ test('climate combo shows temperature first and humidity as a sibling', () => {
   assert.equal(view.primary.label, '温度');
   assert.equal(view.primary.text, '19.8 °C');
   assert.deepEqual(view.aux, [{ key: 'humidity', label: '湿度', text: '39 %', warn: false }]);
-  assert.deepEqual(view.details, [{ label: '电池', text: '87 %', unit: '%' }]);
+  assert.deepEqual(view.details, [{ key: 'battery', label: '电池', text: '87 %', unit: '%' }]);
   assert.equal(primaryEntityId(device), 'sensor.miaomiaoce_t9_temperature');
 });
 
@@ -359,4 +360,146 @@ test('water purifier supports five cartridges and optional heating', () => {
   // Control roles never leak into reading rows.
   assert.ok(!view.aux.some(row => /冲洗|加热|电源/.test(row.label)));
   assert.ok(!view.details.some(row => /冲洗|加热控制|电源/.test(row.label)));
+});
+
+test('air purifier and exhaust fan attach filter 1-3 without touching fan binding', () => {
+  for (const modelId of ['air-purifier-white', 'exhaust-fan-white']) {
+    const spec = metricSpecFor({ modelId });
+    assert.equal(spec.auxiliary, true);
+    assert.deepEqual(spec.roles.map(role => role.key), ['filter1', 'filter2', 'filter3']);
+  }
+  const device = {
+    id: 'ap', type: 'fan', modelId: 'air-purifier-white', entityId: 'fan.living_ap', name: '客厅净化器',
+    on: true, brightness: 45, stateText: 'on', unit: '',
+    metricBindings: { filter1: 'sensor.ap_filter1', filter3: 'sensor.ap_filter3', power: 'switch.fake' },
+  };
+  assert.equal(primaryEntityId(device), 'fan.living_ap');
+  assert.deepEqual(metricBindingsOf(device), { filter1: 'sensor.ap_filter1', filter3: 'sensor.ap_filter3' });
+  const fixtures = {
+    'sensor.ap_filter1': { entity_id: 'sensor.ap_filter1', state: '86', attributes: { unit_of_measurement: '%', friendly_name: '滤芯1寿命' } },
+    'sensor.ap_filter3': { entity_id: 'sensor.ap_filter3', state: '8', attributes: { unit_of_measurement: '%', friendly_name: '滤芯3寿命' } },
+  };
+  const view = computeMetricView(device, getState(fixtures));
+  assert.deepEqual(view.filters.map(item => [item.key, item.numberText, item.level, item.levelLabel]), [
+    ['filter1', '86', 'normal', '正常'], ['filter3', '8', 'alarm', '建议更换'],
+  ]);
+  assert.equal(view.filters[0].percent, 86);
+  assert.equal(view.primary.value, 8);
+  assert.equal(view.grade.id, 'alarm');
+  assert.equal(refreshMetricDevice(device, getState(fixtures)), true);
+  assert.equal(device.on, true);
+  assert.equal(device.brightness, 45);
+  assert.equal(device.stateText, 'on');
+  assert.equal(device.name, '客厅净化器');
+  assert.ok(!device.haUnavailable);
+  assert.equal(metricLabelValue(device), null);
+
+  const exhaust = {
+    id: 'ef', type: 'fan', modelId: 'exhaust-fan-white', entityId: 'fan.bath_exhaust', on: false, brightness: 0,
+    metricBindings: { filter2: 'sensor.ef_filter2' },
+  };
+  const partial = computeMetricView(exhaust, getState({ 'sensor.ef_filter2': { state: '15', attributes: {} } }));
+  assert.deepEqual(partial.filters.map(item => [item.level, item.percent]), [['caution', 15]]);
+  const empty = computeMetricView({ ...exhaust, metricBindings: {} }, getState({}));
+  assert.equal(empty.filters.length, 0);
+  assert.equal(empty.ok, false);
+  refreshMetricDevice(exhaust, getState({ 'sensor.ef_filter2': { state: 'unavailable', attributes: {} } }));
+  assert.equal(exhaust.metricView.filters[0].levelLabel, '离线');
+  assert.equal(exhaust.entityId, 'fan.bath_exhaust');
+});
+
+test('filter HA events never overwrite fan state, friendly name or write version', () => {
+  const fan = {
+    id: 'ap', type: 'fan', modelId: 'air-purifier-white', entityId: 'fan.ap', name: '净化器',
+    on: true, brightness: 30, metricBindings: { filter1: 'sensor.f1' },
+  };
+  const states = {
+    'fan.ap': { entity_id: 'fan.ap', state: 'on', attributes: { percentage: 55, friendly_name: 'HA净化器' } },
+    'sensor.f1': { entity_id: 'sensor.f1', state: '42', attributes: { unit_of_measurement: '%', friendly_name: '滤网传感器' } },
+  };
+  const lookup = id => states[id];
+  applyHaEventToDevices([fan], 'fan.ap', states['fan.ap'], lookup);
+  assert.equal(fan.brightness, 55);
+  const version = getHaDeviceStateVersion(fan);
+  states['sensor.f1'] = { ...states['sensor.f1'], state: '40' };
+  const bound = applyHaEventToDevices([fan], 'sensor.f1', states['sensor.f1'], lookup);
+  assert.deepEqual(bound, [fan], 'secondary touchers still trigger card refresh');
+  assert.equal(fan.brightness, 55);
+  assert.equal(fan.on, true);
+  assert.equal(fan.name, 'HA净化器');
+  assert.equal(getHaDeviceStateVersion(fan), version, 'in-flight fan writes are not superseded by filter events');
+  assert.equal(fan.metricView.filters[0].value, 40);
+
+  const meterDevice = {
+    id: 'bill', type: 'sensor', modelId: 'electricity-meter-white', entityId: 'sensor.bal',
+    metricBindings: { balance: 'sensor.bal', monthCost: 'sensor.cost' },
+  };
+  const meterStates = {
+    'sensor.bal': { entity_id: 'sensor.bal', state: '100', attributes: { unit_of_measurement: 'CNY' } },
+    'sensor.cost': { entity_id: 'sensor.cost', state: '22', attributes: { unit_of_measurement: 'CNY' } },
+  };
+  meterStates['sensor.cost'] = { ...meterStates['sensor.cost'], state: '33' };
+  applyHaEventToDevices([meterDevice], 'sensor.cost', meterStates['sensor.cost'], id => meterStates[id]);
+  assert.equal(meterDevice.metricView.readings.monthCost.value, 33);
+  assert.equal(meterDevice.stateText, '100', 'primary reading stays mirrored');
+});
+
+test('rich card sections expose visible tiles, scales, comparisons and meta rows', () => {
+  const air = computeMetricView(meter('air-quality-monitor-white', {
+    co2: 'sensor.cgllc_cgs2_5e74_co2_density', pm25: 'sensor.cgllc_cgs2_5e74_pm25_density',
+    pm10: 'sensor.cgllc_cgs2_5e74_pm10_density', tvoc: 'sensor.cgllc_cgs2_5e74_tvoc_density',
+    temperature: 'sensor.cgllc_cgs2_5e74_temperature', humidity: 'sensor.cgllc_cgs2_5e74_relative_humidity',
+    noise: 'sensor.cgllc_cgs2_5e74_noise_decibel', battery: 'sensor.cgllc_cgs2_5e74_battery_level',
+  }), getState(cgllcEntities));
+  assert.deepEqual(air.tiles.map(tile => tile.key), ['co2', 'pm25', 'pm10', 'tvoc']);
+  assert.deepEqual(air.meters.map(meter => meter.key), ['co2', 'pm25']);
+  assert.equal(air.meters[0].bands.length, 4);
+  assert.ok(Math.abs(air.meters[0].bands.reduce((sum, band) => sum + band.width, 0) - 100) < 1e-9);
+  assert.match(air.meters[0].caption, /优 ≤800 · 良 ≤1200 · 注意 ≤2000 · 差 >2000 ppm/);
+  assert.match(air.meters[1].caption, /差 >75 μg\/m³/);
+  assert.deepEqual(air.metaRows.map(row => row.label), ['温度', '相对湿度', '噪音', '电池']);
+
+  const climateFixtures = {
+    'sensor.t': { state: '22.4', attributes: { unit_of_measurement: '°C' } },
+    'sensor.h': { state: '39', attributes: { unit_of_measurement: '%' } },
+    'sensor.b': { state: '88', attributes: { unit_of_measurement: '%' } },
+  };
+  const climateDevice = meter('climate-sensor-white', { temperature: 'sensor.t', humidity: 'sensor.h', battery: 'sensor.b' });
+  const dry = computeMetricView(climateDevice, getState(climateFixtures));
+  assert.deepEqual(dry.tiles.map(tile => tile.key), ['temperature', 'humidity']);
+  assert.equal(dry.meters[0].band.from, 40);
+  assert.equal(dry.meters[0].band.to, 60);
+  assert.equal(dry.meters[0].gradeLabel, '偏干');
+  assert.deepEqual(dry.metaRows.map(row => row.label), ['电池']);
+  climateFixtures['sensor.h'].state = '52';
+  assert.equal(computeMetricView(climateDevice, getState(climateFixtures)).meters[0].gradeLabel, '参考区间内');
+
+  const bill = computeMetricView(meter('electricity-meter-white', {
+    balance: 'sensor.state_grid_5100999389168_balance',
+    monthCost: 'sensor.state_grid_5100999389168_esti_amt',
+    monthUsage: 'sensor.state_grid_5100999389168_month_ele_num',
+    yearCost: 'sensor.state_grid_5100999389168_year_ele_cost',
+    yearUsage: 'sensor.state_grid_5100999389168_year_ele_num',
+  }), getState(gridEntities));
+  assert.deepEqual(bill.tiles.map(tile => [tile.key, tile.value, tile.unit]), [
+    ['monthCost', '¥353.4', ''], ['monthUsage', '608.74', 'kWh'],
+    ['yearCost', '¥4139.85', ''], ['yearUsage', '7917.74', 'kWh'],
+  ]);
+  assert.deepEqual(bill.comparisons.map(group => group.key), ['cost', 'usage']);
+  assert.equal(bill.comparisons[0].items[1].ratio, 1);
+  assert.equal(bill.metaRows.length, 0, 'primary balance is already in the hero');
+  const billNoBalance = computeMetricView(meter('electricity-meter-white', {
+    balance: 'sensor.missing_bal', monthCost: 'sensor.state_grid_5100999389168_esti_amt',
+  }), getState(gridEntities));
+  assert.deepEqual(billNoBalance.metaRows.map(row => [row.key, row.text, row.muted]), [['balance', '未连接', true]]);
+
+  const gas = computeMetricView(meter('gas-meter-white', { main: 'sensor.cdgas_detail' }), getState({ 'sensor.cdgas_detail': gasEntity }));
+  assert.deepEqual(gas.tiles.map(tile => tile.label), ['本月用气量', '当前金额']);
+  assert.ok(gas.metaRows.some(row => row.label === '未缴账单' && row.warn));
+  assert.equal(gas.history.length, 3);
+
+  const water = computeMetricView(purifier(purifierBasic), getState(purifierBasicStates));
+  assert.deepEqual(water.filters.map(item => [item.key, item.level]), [['filter1', 'normal'], ['filter2', 'caution']]);
+  assert.deepEqual(water.tiles.map(tile => tile.key), ['inTds', 'alarm']);
+  assert.ok(water.metaRows.some(row => row.label === '总耗水量'));
 });

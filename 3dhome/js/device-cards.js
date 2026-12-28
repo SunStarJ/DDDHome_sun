@@ -65,7 +65,8 @@ function description(dev, caps, kind, attrs = {}) {
   const { type, on } = dev;
   const power = on ? '已开启' : '已关闭';
   const level = Math.round(bounded(dev.brightness)) + '%';
-  if (metricSpecFor(dev)) {
+  const metric = metricSpecFor(dev);
+  if (metric && !metric.auxiliary) {
     const view = dev.metricView;
     if (!view) return [dev.stateText || '—', '计量读数'];
     if (!view.ok) return ['—', view.boundCount ? '暂无有效读数' : '请在编辑模式中绑定指标'];
@@ -143,6 +144,7 @@ function installCard(panel) {
     <div class="card-readouts"></div>
     <div class="light-color-modes" hidden></div>
     <div class="card-tracks"><div class="light-color-column" hidden></div></div>
+    <div class="card-metric-body" hidden></div>
     <div class="light-card" hidden></div>
     <div class="card-quick"><h3>快捷调节</h3></div>
     <div class="card-climate-tracks"></div>
@@ -293,11 +295,13 @@ function renderCameraCard(layout, dev, entity, ha) {
 }
 
 
-// Bill / air-quality composition: primary reading in the hero, compact
-// secondary readings, extended attributes and the gas ledger below.
+// Multi-metric composition: primary reading in the hero, then always-visible
+// tiles, threshold scales, filter bars, comparisons and secondary rows. Only
+// genuinely extra fan fields (direction, etc.) stay in the collapsed details.
 function buildMeterRow(item) {
   const row = document.createElement('div');
   row.className = 'card-meter-row' + (item.warn ? ' warn' : '') + (item.muted ? ' muted' : '');
+  if (item.key) row.dataset.metricKey = item.key;
   const label = document.createElement('span');
   label.textContent = item.label;
   const value = document.createElement('strong');
@@ -306,12 +310,178 @@ function buildMeterRow(item) {
   return row;
 }
 
+function buildMetricTile(tile) {
+  const item = document.createElement('div');
+  item.className = 'card-metric-tile' + (tile.warn ? ' warn' : '') + (tile.muted ? ' muted' : '');
+  item.dataset.metricKey = tile.key || '';
+  const label = document.createElement('span');
+  label.className = 'card-metric-tile-label';
+  label.textContent = tile.label;
+  const line = document.createElement('div');
+  line.className = 'card-metric-tile-value';
+  const value = document.createElement('strong');
+  value.textContent = tile.value;
+  value.title = tile.text || tile.value;
+  line.append(value);
+  if (tile.unit) {
+    const unit = document.createElement('small');
+    unit.textContent = tile.unit;
+    line.append(unit);
+  }
+  item.append(label, line);
+  return item;
+}
+
+function buildScaleMeter(meter) {
+  const item = document.createElement('div');
+  item.className = 'card-scale-meter';
+  item.dataset.meterKey = meter.key;
+  const head = document.createElement('div');
+  head.className = 'card-scale-head';
+  const label = document.createElement('span');
+  label.textContent = meter.label;
+  const valueWrap = document.createElement('div');
+  valueWrap.className = 'card-scale-value';
+  const value = document.createElement('strong');
+  value.textContent = meter.text;
+  const grade = document.createElement('em');
+  grade.className = 'card-scale-grade';
+  grade.dataset.grade = GRADE_PALETTE[meter.grade] || meter.grade || 'unknown';
+  grade.textContent = meter.gradeLabel;
+  valueWrap.append(value, grade);
+  head.append(label, valueWrap);
+
+  const bar = document.createElement('div');
+  bar.className = 'card-scale-bar' + (meter.bands ? ' card-scale-bands' : ' card-scale-comfort');
+  bar.setAttribute('role', 'meter');
+  bar.setAttribute('aria-label', meter.label);
+  bar.setAttribute('aria-valuemin', String(meter.min ?? 0));
+  bar.setAttribute('aria-valuemax', String(meter.max ?? 100));
+  if (meter.value != null) bar.setAttribute('aria-valuenow', String(meter.value));
+  bar.setAttribute('aria-valuetext', `${meter.text} · ${meter.gradeLabel}`);
+  if (meter.bands) {
+    for (const band of meter.bands) {
+      const segment = document.createElement('i');
+      segment.className = 'card-scale-band';
+      segment.dataset.tone = band.tone;
+      segment.style.width = band.width + '%';
+      bar.append(segment);
+    }
+  } else if (meter.band) {
+    const comfort = document.createElement('i');
+    comfort.className = 'card-scale-comfort-band';
+    comfort.style.left = meter.band.from + '%';
+    comfort.style.width = (meter.band.to - meter.band.from) + '%';
+    bar.append(comfort);
+  }
+  const marker = document.createElement('b');
+  marker.className = 'card-scale-marker';
+  marker.style.left = (meter.ratio * 100).toFixed(2) + '%';
+  bar.append(marker);
+
+  const caption = document.createElement('p');
+  caption.className = 'card-scale-caption';
+  caption.textContent = meter.caption;
+  item.append(head, bar, caption);
+  return item;
+}
+
+function buildFilterItem(item) {
+  const row = document.createElement('div');
+  row.className = 'card-filter-item';
+  row.dataset.filterKey = item.key;
+  row.dataset.level = item.level;
+  const head = document.createElement('div');
+  head.className = 'card-filter-head';
+  const label = document.createElement('span');
+  label.textContent = item.label;
+  const right = document.createElement('div');
+  right.className = 'card-filter-value';
+  const value = document.createElement('strong');
+  value.textContent = item.text;
+  const level = document.createElement('em');
+  level.textContent = item.levelLabel;
+  right.append(value, level);
+  head.append(label, right);
+
+  const track = document.createElement('div');
+  track.className = 'card-filter-track';
+  track.setAttribute('role', 'meter');
+  track.setAttribute('aria-label', item.label + '剩余寿命');
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', '100');
+  if (item.value != null) {
+    track.setAttribute('aria-valuenow', String(item.value));
+    track.setAttribute('aria-valuetext', item.text);
+  }
+  const fill = document.createElement('i');
+  fill.style.width = (item.percent ?? 0) + '%';
+  track.append(fill);
+  row.append(head, track);
+  return row;
+}
+
+function buildFilterSection(view) {
+  const section = document.createElement('section');
+  section.className = 'card-metric-section card-metric-filter-section';
+  const head = document.createElement('div');
+  head.className = 'card-metric-section-head';
+  const title = document.createElement('span');
+  title.textContent = '滤芯寿命';
+  const summary = document.createElement('small');
+  const lowest = view.filters.filter(item => item.value != null).sort((a, b) => a.value - b.value)[0];
+  summary.textContent = lowest ? `最低 ${lowest.numberText}%` : view.filters.length ? `${view.filters.length} 项已绑定` : '';
+  head.append(title, summary);
+  section.append(head);
+  if (view.filters.length) {
+    const list = document.createElement('div');
+    list.className = 'card-metric-filters';
+    list.append(...view.filters.map(buildFilterItem));
+    section.append(list);
+  } else if (view.spec.auxiliary) {
+    const hint = document.createElement('p');
+    hint.className = 'card-meter-hint';
+    hint.textContent = '尚未绑定滤芯寿命传感器。进入编辑模式，在「滤芯绑定」中为滤芯 1～3 选择剩余寿命传感器；开关与风量控制不受影响。';
+    section.append(hint);
+  }
+  return section;
+}
+
+function buildComparison(group) {
+  const section = document.createElement('section');
+  section.className = 'card-comparison';
+  section.dataset.comparisonKey = group.key;
+  const title = document.createElement('h4');
+  title.textContent = group.title;
+  section.append(title);
+  for (const item of group.items) {
+    const row = document.createElement('div');
+    row.className = 'card-comparison-row';
+    row.dataset.metricKey = item.key;
+    const label = document.createElement('span');
+    label.textContent = item.label;
+    const track = document.createElement('div');
+    track.className = 'card-comparison-track';
+    track.setAttribute('aria-hidden', 'true');
+    const fill = document.createElement('i');
+    fill.style.width = (item.ratio * 100).toFixed(2) + '%';
+    track.append(fill);
+    const value = document.createElement('strong');
+    value.textContent = item.text;
+    row.append(label, track, value);
+    section.append(row);
+  }
+  return section;
+}
+
 function buildGasHistory(records) {
   const wrap = document.createElement('div');
   wrap.className = 'card-meter-history';
   const caption = document.createElement('p');
   caption.textContent = '历史账单';
   wrap.append(caption);
+  const scroller = document.createElement('div');
+  scroller.className = 'card-meter-table-wrap';
   const table = document.createElement('table');
   const head = document.createElement('thead');
   head.innerHTML = '<tr><th>月份</th><th>用气量</th><th>金额</th><th>状态</th></tr>';
@@ -330,7 +500,8 @@ function buildGasHistory(records) {
     body.append(row);
   }
   table.append(head, body);
-  wrap.append(table);
+  scroller.append(table);
+  wrap.append(scroller);
   return wrap;
 }
 
@@ -372,38 +543,88 @@ function buildMetricControl(control, reading, dev, client) {
 }
 
 function renderMetricCard(layout, dev, view, client) {
+  layout.querySelector('.card-camera-feed')?.remove();
   const hero = layout.querySelector('.device-card-visual');
   const readouts = layout.querySelector('.card-readouts');
-  const extras = layout.querySelector('.card-extra-fields');
+  const body = layout.querySelector('.card-metric-body');
+  byId('sensor-row').style.display = 'none';
+  readouts.replaceChildren();
+  body.replaceChildren();
+  if (!view) {
+    body.hidden = true;
+    hero.querySelector('.card-meter-grade')?.remove();
+    return;
+  }
+  body.hidden = false;
   let chip = hero.querySelector('.card-meter-grade');
-  if (view?.grade) {
+  if (view.grade) {
     if (!chip) {
       chip = document.createElement('span');
       chip.className = 'card-meter-grade';
       hero.append(chip);
     }
     chip.dataset.grade = GRADE_PALETTE[view.grade.id] || 'unknown';
-    chip.textContent = view.spec.shortTitle + ' ' + view.grade.label;
+    chip.textContent = view.spec.auxiliary ? '滤芯 ' + view.grade.label : view.spec.shortTitle + ' ' + view.grade.label;
     chip.title = view.grade.basis ? '评级依据：' + view.grade.basis : '绑定读数后给出评级';
   } else chip?.remove();
-  readouts.replaceChildren(...(view?.aux || []).map(buildMeterRow));
-  const rows = (view?.details || []).map(buildMeterRow);
-  if (view?.tiers?.length) {
-    rows.push(buildMeterRow({ label: '阶梯价', text: view.tiers.slice(0, 3).join('；') }));
+
+  const nodes = [];
+  if (view.spec.auxiliary) {
+    nodes.push(buildFilterSection(view));
+  } else {
+    if (view.tiles.length) {
+      const tiles = document.createElement('div');
+      tiles.className = 'card-metric-tiles';
+      tiles.append(...view.tiles.map(buildMetricTile));
+      nodes.push(tiles);
+    }
+    if (view.meters.length) {
+      const meters = document.createElement('div');
+      meters.className = 'card-metric-meters';
+      meters.append(...view.meters.map(buildScaleMeter));
+      nodes.push(meters);
+    }
+    if (view.filters.length) nodes.push(buildFilterSection(view));
+    if (view.comparisons.length) {
+      const comparisons = document.createElement('div');
+      comparisons.className = 'card-metric-comparisons';
+      comparisons.append(...view.comparisons.map(buildComparison));
+      nodes.push(comparisons);
+    }
+    if (view.metaRows.length) {
+      const meta = document.createElement('div');
+      meta.className = 'card-metric-meta';
+      meta.append(...view.metaRows.map(buildMeterRow));
+      nodes.push(meta);
+    }
+    for (const control of view.spec.controls || []) {
+      const reading = view.readings?.[control.key];
+      if (!reading || reading.status === 'unbound' || reading.status === 'missing') continue;
+      nodes.push(buildMetricControl(control, reading, dev, client));
+    }
+    if (view.tiers?.length) {
+      const tiers = document.createElement('div');
+      tiers.className = 'card-meter-tiers';
+      const caption = document.createElement('p');
+      caption.textContent = '阶梯价格';
+      tiers.append(caption, ...view.tiers.map(line => {
+        const item = document.createElement('p');
+        item.className = 'card-meter-tier-line';
+        item.textContent = line;
+        return item;
+      }));
+      nodes.push(tiers);
+    }
+    if (view.history?.length) nodes.push(buildGasHistory(view.history));
+    if (!view.boundCount) {
+      const hint = document.createElement('p');
+      hint.className = 'card-meter-hint';
+      hint.textContent = '尚未绑定指标实体。进入编辑模式，在「计量绑定」中为每个指标选择 HA 实体。';
+      nodes.push(hint);
+    }
   }
-  if (view?.history?.length) rows.push(buildGasHistory(view.history));
-  for (const control of view?.spec.controls || []) {
-    const reading = view.readings?.[control.key];
-    if (!reading || reading.status === 'unbound' || reading.status === 'missing') continue;
-    rows.push(buildMetricControl(control, reading, dev, client));
-  }
-  if (view && !view.boundCount) {
-    const hint = document.createElement('p');
-    hint.className = 'card-meter-hint';
-    hint.textContent = '尚未绑定指标实体。进入编辑模式，在「计量绑定」中为每个指标选择 HA 实体。';
-    rows.push(hint);
-  }
-  extras.replaceChildren(...rows);
+  body.append(...nodes);
+  body.hidden = !nodes.length;
 }
 
 export function renderDeviceCard(panel, dev, caps, enabled, client) {
@@ -470,8 +691,15 @@ export function renderDeviceCard(panel, dev, caps, enabled, client) {
   // Only strip residue from other device kinds; renderCardFields and build()
   // own the rails, readouts and extra fields for everything else.
   if (metricSpecFor(dev)) renderMetricCard(layout, dev, dev.metricView, client);
-  else if (dev.type === 'camera') renderCameraCard(layout, dev, entity, client.ha);
-  else {
+  else if (dev.type === 'camera') {
+    const metricBody = layout.querySelector('.card-metric-body');
+    metricBody.hidden = true;
+    metricBody.replaceChildren();
+    renderCameraCard(layout, dev, entity, client.ha);
+  } else {
+    const metricBody = layout.querySelector('.card-metric-body');
+    metricBody.hidden = true;
+    metricBody.replaceChildren();
     layout.querySelector('.card-camera-feed')?.remove();
     layout.querySelector('.card-meter-grade')?.remove();
   }

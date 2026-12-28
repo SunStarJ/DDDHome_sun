@@ -1,4 +1,4 @@
-import { DEVICE_LAYERS, defaultDeviceLayer, matchesPreviewLayer } from './device-organization.js';
+import { matchesDevicePreviewLayer, matchesPreviewLayer } from './device-organization.js';
 import { containsPoint, deviceArea } from './areas.js';
 
 /** One logical control per bound entity within a floor. Local models stay independent. */
@@ -128,14 +128,13 @@ export async function executeSceneWrites(devices, setLight) {
 }
 
 /**
- * Whether a device label should show under a bottom tab mode.
- * @param {{ type?: string }} dev
+ * Whether a device label should show under a bottom tab mode. Uses the same
+ * runtime preview rule as the room deck and tab counts (collections stay whole).
+ * @param {{ type?: string, layerId?: string, modelId?: string, collectionId?: string }} dev
  * @param {string} mode lighting | devices | security | env | edit | ...
  */
 export function isDeviceVisibleForMode(dev, mode) {
-  if (!dev) return false;
-  const layer = DEVICE_LAYERS.some(item => item.id === dev.layerId) ? dev.layerId : defaultDeviceLayer(dev.type);
-  return matchesPreviewLayer(layer, mode);
+  return !!dev && matchesDevicePreviewLayer(dev, mode);
 }
 
 /**

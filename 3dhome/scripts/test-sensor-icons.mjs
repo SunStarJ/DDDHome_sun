@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { glyphs, SENSOR_ICON_CATALOG, SENSOR_ICON_KEYS } from '../js/glyph-paths.js';
-import { deviceGlyph, suggestSensorIcon } from '../js/device-glyphs.js';
+import { defaultSensorIconKey, deviceGlyph, suggestSensorIcon } from '../js/device-glyphs.js';
 import { validateDevicePresentation } from '../js/device-presentation.js';
 import { captureDeviceOrganization, restoreDeviceOrganization } from '../js/device-organization.js';
 import { cloneFloorSnapshot } from '../js/floor-data.js';
@@ -66,6 +66,27 @@ test('combined thermo-hygrometers suggest the 温湿度 icon before humidity', (
   // An explicit choice still overrides the combined suggestion.
   assert.equal(deviceGlyph({ type: 'sensor', name: '温湿度传感器', sensorIcon: 'humidity' }), glyphs.humidity);
   assert.equal(deviceGlyph({ type: 'sensor', name: '温湿度传感器' }), glyphs.sensor);
+});
+
+test('温湿度模型默认使用温湿度组合图标且不挤占专用模型默认图标', () => {
+  assert.equal(defaultSensorIconKey({ modelId: 'temperature-sensor-white', name: '卧室温度' }), 'sensor');
+  assert.equal(defaultSensorIconKey({ modelId: 'temperature-sensor-white', deviceClass: 'humidity' }), 'sensor');
+  assert.equal(defaultSensorIconKey({ modelId: 'climate-sensor-white', deviceClass: 'temperature' }), 'sensor');
+  assert.equal(deviceGlyph({ type: 'sensor', modelId: 'temperature-sensor-white', name: '卧室温度' }), glyphs.sensor);
+  assert.equal(deviceGlyph({ type: 'sensor', modelId: 'temperature-sensor-oak', deviceClass: 'humidity' }), glyphs.sensor);
+  assert.equal(deviceGlyph({ type: 'sensor', modelId: 'climate-sensor-white', unit: '%' }), glyphs.sensor);
+  // An explicit pick still wins on the dedicated shells.
+  assert.equal(deviceGlyph({ type: 'sensor', modelId: 'temperature-sensor-white', sensorIcon: 'humidity' }), glyphs.humidity);
+  // Generic sensors without a hint fall through to the shared sensor glyph,
+  // and utility models keep their own default glyphs.
+  assert.equal(defaultSensorIconKey({ type: 'sensor', name: '未知传感器' }), null);
+  assert.equal(deviceGlyph({ type: 'sensor', name: '未知传感器' }), glyphs.sensor);
+  assert.equal(deviceGlyph({ type: 'sensor', modelId: 'gas-meter-white' }), glyphs.gas);
+  assert.equal(deviceGlyph({ type: 'sensor', modelId: 'air-quality-monitor-white' }), glyphs.air);
+  assert.equal(deviceGlyph({ type: 'switch', modelId: 'water-purifier-white' }), glyphs.water);
+  // The shared sensor path combines a thermometer and a water drop.
+  assert.match(glyphs.sensor, /M5 .*M17\.5/);
+  assert.ok(SENSOR_ICON_CATALOG.some(section => section.icons.some(icon => icon.key === 'sensor' && icon.name === '温湿度')));
 });
 
 test('sensorIcon validates on import and stays optional', () => {

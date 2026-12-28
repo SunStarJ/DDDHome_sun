@@ -76,7 +76,7 @@ import { clearDeviceLights } from "./floors.js";
 import { applyFloorSnapshot, applyFloorNameHistory, captureCurrentFloorData, scheduleAutoSave, silentSave, interruptFloorTransition, isFloorSceneReady } from "./floors.js";
 import { createFloorTransaction, swapFloorTransaction, createEntityTransaction, parseFiniteInput } from "./edit-history.js";
 import { applyDeviceOrganizationHistory, transactDeviceOrganization } from './device-organization-history.js';
-import { removeDeviceOrganization, captureDeviceOrganization, defaultDeviceLayer, previewLayerId } from './device-organization.js';
+import { removeDeviceOrganization, captureDeviceOrganization, defaultDeviceLayerFor, previewLayerId } from './device-organization.js';
 import { normalizeDevicePresentation, labelSettings, deviceModel } from './device-presentation.js';
 import { getDeviceModel, modelToDevice, constrainDeviceModel } from './device-models.js';
 import { closeCollectionPanel } from './collection-panel.js';
@@ -2361,7 +2361,7 @@ export function createDeviceFromTemplate(template, hit) {
     brightness: 0,
     kelvin: 4000,
     entityId: null,
-    layerId: defaultDeviceLayer(type),
+    layerId: defaultDeviceLayerFor({ type, modelId: model?.id ?? null }),
     collectionId: null,
     stateText: "",
     unit: template.attributes?.unit || "",

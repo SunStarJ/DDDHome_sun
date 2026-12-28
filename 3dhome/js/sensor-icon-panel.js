@@ -7,7 +7,7 @@ import { state } from './state.js';
 import { canEditKind } from './canvas-layers.js';
 import { transactDeviceOrganization } from './device-organization-history.js';
 import { glyphs, SENSOR_ICON_CATALOG } from './glyph-paths.js';
-import { suggestSensorIcon } from './device-glyphs.js';
+import { defaultSensorIconKey, suggestSensorIcon } from './device-glyphs.js';
 
 let fieldset, search, preview, grid, builtQuery = null;
 const current = () => state.devices.find(device => device.id === state.selectedDeviceId);
@@ -89,15 +89,16 @@ export function syncSensorIconPanel() {
   fieldset.hidden = !state.editMode || !pick;
   if (!pick) return;
   const chosen = device.sensorIcon || '';
-  const suggested = suggestSensorIcon(device);
+  const suggested = defaultSensorIconKey(device) || 'sensor';
   preview.replaceChildren();
   const currentIcon = document.createElement('span');
   currentIcon.className = 'sensor-icon-current' + (chosen ? ' chosen' : '');
-  currentIcon.innerHTML = iconSvg(chosen || suggested || glyphs.sensor);
+  currentIcon.innerHTML = iconSvg(chosen || suggested);
   const caption = document.createElement('span');
   caption.textContent = chosen
     ? `已选择：${iconNames[chosen] || chosen}`
-    : suggested ? `默认（按类型推断）：${iconNames[suggested] || suggested}` : '默认：传感器';
+    : suggested === 'sensor' && !suggestSensorIcon(device) ? '默认：温湿度'
+      : `默认（按类型推断）：${iconNames[suggested] || '温湿度'}`;
   preview.append(currentIcon, caption);
   const query = search.value.trim().toLowerCase();
   if (builtQuery !== query || preview.dataset.chosen !== chosen) {

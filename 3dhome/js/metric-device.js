@@ -1,9 +1,10 @@
 /**
- * Multi-metric device models: electricity bill, gas bill and air quality.
- * A single device carries several HA readings through per-role bindings
- * (`device.metricBindings`), so users place one model instead of a pile of
- * generic sensors. All parsing degrades safely when entities or attributes
- * are missing.
+ * Dedicated metric models (electricity bill, gas bill, air quality, gas safety,
+ * thermo-hygrometer combo and water purifier) bind multiple HA readings through
+ * per-role `device.metricBindings`. Fan-bound models (air purifier and exhaust /
+ * fresh-air fan) are auxiliary specs: they keep the classic `fan` entityId for
+ * power and speed and only attach filter 1-3 life sensors via metricBindings.
+ * All parsing degrades safely when entities or attributes are missing.
  */
 import { deviceModel } from './device-presentation.js';
 
@@ -118,6 +119,30 @@ export const METRIC_DEVICE_SPECS = Object.freeze({
       switchRole('heating', '加热控制', true),
     ]),
   }),
+  // Fan-bound appliances keep their classic fan entityId for power/speed and
+  // only attach independent filter life sensors through metricBindings.
+  'air-purifier': Object.freeze({
+    id: 'air-purifier',
+    modelId: 'air-purifier-white',
+    shortTitle: '净化器',
+    cardTitle: '空气净化器',
+    auxiliary: true,
+    primary: Object.freeze([]),
+    compact: Object.freeze([]),
+    slots: Object.freeze(['filter']),
+    roles: Object.freeze([filterRole(1), filterRole(2), filterRole(3)]),
+  }),
+  'exhaust-fan': Object.freeze({
+    id: 'exhaust-fan',
+    modelId: 'exhaust-fan-white',
+    shortTitle: '新风换气',
+    cardTitle: '新风 / 换气扇',
+    auxiliary: true,
+    primary: Object.freeze([]),
+    compact: Object.freeze([]),
+    slots: Object.freeze(['filter']),
+    roles: Object.freeze([filterRole(1), filterRole(2), filterRole(3)]),
+  }),
 });
 
 export function metricSpecFor(device) {
@@ -146,7 +171,7 @@ export function metricBoundEntities(device) {
 /** The primary binding doubles as the device's classic single entity id. */
 export function primaryEntityId(device) {
   const spec = metricSpecFor(device);
-  if (!spec) return device?.entityId || null;
+  if (!spec || spec.auxiliary) return device?.entityId || null;
   const bindings = metricBindingsOf(device);
   for (const key of spec.binding || spec.primary) if (bindings[key]) return bindings[key];
   return spec.roles.map(role => bindings[role.key]).find(Boolean) || null;
@@ -396,8 +421,8 @@ function rolesView(spec, bindings, getState) {
     .map(role => {
       const reading = readings[role.key];
       return reading.status === 'ok'
-        ? { label: role.label, text: reading.text, unit: reading.unit }
-        : { label: role.label, text: roleStatusText[reading.status] || '—', muted: true };
+        ? { key: role.key, label: role.label, text: reading.text, unit: reading.unit }
+        : { key: role.key, label: role.label, text: roleStatusText[reading.status] || '—', muted: true };
     });
   return { primary, aux, details, history: [], readings };
 }
@@ -468,6 +493,141 @@ function airView(spec, bindings, getState) {
   return { primary, aux, details, history: [], grade, readings };
 }
 
+// ---------------------------------------------------------------------------
+// Rich card view sections (visible tiles, scale bars, comparisons, filters)
+// ---------------------------------------------------------------------------
+
+export const HUMIDITY_COMFORT_RANGE = Object.freeze([40, 60]);
+const AIR_SCALE_MAX = Object.freeze({ co2: 2500, pm25: 100 });
+const FILTER_LEVEL_LABELS = Object.freeze({ normal: '正常', caution: '注意', alarm: '建议更换', unknown: '未知' });
+
+const boundedRatio = value => Math.min(1, Math.max(0, value));
+const boundRoles = (spec, view) => spec.roles.filter(role => view.readings[role.key]?.status !== 'unbound');
+
+function tileFromReading(reading, extra = {}) {
+  const role = reading.role;
+  if (reading.status !== 'ok') {
+    return { key: role.key, label: role.label, value: roleStatusText[reading.status] || '—', unit: '',
+      text: roleStatusText[reading.status] || '—', muted: true, warn: false, ...extra };
+  }
+  const value = role.format === 'currency' ? currencyText(reading.value) : formatMetricNumber(reading.value);
+  const unit = role.format === 'currency' ? '' : reading.unit || '';
+  return { key: role.key, label: role.label, value, unit, text: reading.text, muted: false, ...extra };
+}
+
+function filterItems(spec, readings) {
+  return spec.roles.filter(role => role.slot === 'filter' && readings[role.key]?.status !== 'unbound').map(role => {
+    const reading = readings[role.key];
+    const value = reading.status === 'ok' ? reading.value : null;
+    const level = value == null ? 'unknown' : value <= WATER_PURIFIER_THRESHOLDS.filterAlarm ? 'alarm'
+      : value <= WATER_PURIFIER_THRESHOLDS.filterCaution ? 'caution' : 'normal';
+    return {
+      key: role.key, label: role.label, value, numberText: value == null ? null : formatMetricNumber(value),
+      text: value == null ? (roleStatusText[reading.status] || '—') : `${formatMetricNumber(value)} %`,
+      percent: value == null ? null : Math.min(100, Math.max(0, value)),
+      level, levelLabel: value == null ? (roleStatusText[reading.status] || FILTER_LEVEL_LABELS.unknown) : FILTER_LEVEL_LABELS[level],
+      warn: level === 'caution' || level === 'alarm',
+    };
+  });
+}
+
+function airScaleMeter(key, reading) {
+  const steps = AIR_QUALITY_THRESHOLDS[key];
+  const max = AIR_SCALE_MAX[key];
+  const value = reading.value;
+  const grade = value <= steps[0].max ? 'good' : value <= steps[1].max ? 'fair' : value <= steps[2].max ? 'caution' : 'poor';
+  const stops = [0, ...steps.map(step => step.max), max];
+  const tones = ['good', 'fair', 'caution', 'poor'];
+  const bands = tones.map((tone, index) => ({ tone, from: stops[index], to: stops[index + 1],
+    width: (stops[index + 1] - stops[index]) / max * 100 }));
+  const unit = reading.unit || reading.role.unit;
+  return {
+    key, label: reading.role.label, text: reading.text, value, min: 0, max, ratio: boundedRatio(value / max),
+    mode: 'scale', grade, gradeLabel: AIR_QUALITY_GRADE_LABELS[grade], bands,
+    caption: `${tones.map((tone, i) => i < steps.length
+      ? `${AIR_QUALITY_GRADE_LABELS[tone]} ≤${formatMetricNumber(steps[i].max)}`
+      : `${AIR_QUALITY_GRADE_LABELS[tone]} >${formatMetricNumber(steps[i - 1].max)}`).join(' · ')}${unit ? ' ' + unit : ''}`,
+  };
+}
+
+function attachRichSections(spec, view) {
+  const { readings } = view;
+  view.tiles = [];
+  view.meters = [];
+  view.metaRows = [];
+  view.comparisons = [];
+  view.filters = [];
+  if (spec.auxiliary) {
+    view.filters = filterItems(spec, readings);
+    const lowest = view.filters.filter(item => item.value != null).sort((a, b) => a.value - b.value)[0];
+    view.primary = lowest ? { label: '最低滤芯寿命', value: lowest.value, text: lowest.text, unit: '%' }
+      : { label: '滤芯寿命', value: null, text: '—', unit: '' };
+    view.grade = lowest ? { id: lowest.level, label: WATER_PURIFIER_GRADE_LABELS[lowest.level],
+      basis: `${lowest.label} ${lowest.text}` } : { id: 'unknown', label: WATER_PURIFIER_GRADE_LABELS.unknown, basis: '' };
+    view.aux = [];
+    view.details = [];
+    return view;
+  }
+  if (spec.id === 'climate-sensor') {
+    view.tiles = spec.primary.filter(key => readings[key].status !== 'unbound').map(key => tileFromReading(readings[key]));
+    const humidity = readings.humidity;
+    if (humidity.status === 'ok') {
+      const [lo, hi] = HUMIDITY_COMFORT_RANGE;
+      const inRange = humidity.value >= lo && humidity.value <= hi;
+      view.meters.push({ key: 'humidity-comfort', label: '湿度舒适参考', text: humidity.text, value: humidity.value,
+        min: 0, max: 100, ratio: boundedRatio(humidity.value / 100), mode: 'scale',
+        band: { from: lo, to: hi }, grade: inRange ? 'good' : 'fair', gradeLabel: inRange ? '参考区间内' : humidity.value < lo ? '偏干' : '偏湿',
+        caption: `相对湿度参考区间 ${lo}–${hi}%` });
+    }
+    view.metaRows = view.details.filter(row => !row.muted || row.text !== '未绑定');
+    return view;
+  }
+  if (spec.graded === 'air') {
+    view.tiles = ['co2', 'pm25', 'pm10', 'tvoc'].filter(key => readings[key].status !== 'unbound')
+      .map(key => tileFromReading(readings[key]));
+    view.meters = ['co2', 'pm25'].filter(key => readings[key].status === 'ok').map(key => airScaleMeter(key, readings[key]));
+    view.metaRows = spec.roles.filter(role => !['co2', 'pm25', 'pm10', 'tvoc'].includes(role.key) && readings[role.key].status !== 'unbound')
+      .map(role => readings[role.key].status === 'ok'
+        ? { key: role.key, label: role.label, text: readings[role.key].text }
+        : { key: role.key, label: role.label, text: roleStatusText[readings[role.key].status] || '—', muted: true });
+    return view;
+  }
+  if (spec.id === 'electricity-meter') {
+    const compact = new Set(spec.compact);
+    view.tiles = boundRoles(spec, view).filter(role => compact.has(role.key)).map(role => tileFromReading(readings[role.key]));
+    view.metaRows = view.readings.balance && readings.balance.status !== 'unbound' && view.primary.key !== 'balance'
+      ? [{ key: 'balance', label: readings.balance.role.label,
+        text: readings.balance.status === 'ok' ? readings.balance.text : roleStatusText[readings.balance.status] || '—',
+        muted: readings.balance.status !== 'ok' }]
+      : [];
+    const comparisons = [
+      { key: 'cost', title: '电费金额对比', roles: ['monthCost', 'yearCost'] },
+      { key: 'usage', title: '用电量对比', roles: ['monthUsage', 'yearUsage'] },
+    ];
+    view.comparisons = comparisons.map(group => {
+      const items = group.roles.map(key => readings[key]).filter(reading => reading?.status === 'ok');
+      const max = Math.max(...items.map(reading => Math.abs(reading.value)), 0);
+      return { key: group.key, title: group.title,
+        items: items.map(reading => ({ key: reading.role.key, label: reading.role.label, text: reading.text,
+          ratio: max > 0 ? boundedRatio(Math.abs(reading.value) / max) : 0 })) };
+    }).filter(group => group.items.length);
+    return view;
+  }
+  if (spec.attributes) {
+    view.tiles = view.aux.map(row => ({ key: row.key, label: row.label, value: row.text, unit: '', text: row.text, warn: !!row.warn }));
+    view.metaRows = view.details;
+    return view;
+  }
+  // Water purifier and gas safety: non-filter highlights as tiles, filter bars
+  // separately, and remaining bound readings as visible rows.
+  if (spec.slots?.includes('filter')) view.filters = filterItems(spec, readings);
+  const filterKeys = new Set(view.filters.map(item => item.key));
+  view.tiles = view.aux.filter(row => !filterKeys.has(row.key))
+    .map(row => ({ key: row.key, label: row.label, value: row.text, unit: '', text: row.text, warn: !!row.warn }));
+  view.metaRows = view.details;
+  return view;
+}
+
 /**
  * Build the presentation view for one metric device.
  * Returns null for ordinary devices.
@@ -477,7 +637,9 @@ export function computeMetricView(device, getState) {
   if (!spec) return null;
   const bindings = metricBindingsOf(device);
   let view;
-  if (spec.attributes) view = gasView(spec, bindings, getState);
+  if (spec.auxiliary) view = { primary: null, aux: [], details: [], history: [], readings: Object.fromEntries(
+    spec.roles.map(role => [role.key, roleReading(spec, bindings, getState, role.key)])) };
+  else if (spec.attributes) view = gasView(spec, bindings, getState);
   else if (spec.graded === 'air') view = airView(spec, bindings, getState);
   else {
     view = rolesView(spec, bindings, getState);
@@ -487,6 +649,7 @@ export function computeMetricView(device, getState) {
       view.grade = waterPurifierGrade(view.readings);
     }
   }
+  attachRichSections(spec, view);
   const statuses = Object.values(view.readings || {});
   view.spec = spec;
   view.boundCount = Object.keys(bindings).length;
@@ -498,11 +661,14 @@ export function computeMetricView(device, getState) {
 /**
  * Mirror the primary reading into the classic sensor fields so labels, the
  * device list and persisted snapshots keep working with one code path.
+ * Auxiliary fan metrics never overwrite the fan entity's state or availability.
  */
 export function refreshMetricDevice(device, getState) {
-  if (!metricSpecFor(device)) return false;
+  const spec = metricSpecFor(device);
+  if (!spec) return false;
   const view = computeMetricView(device, getState);
   device.metricView = view;
+  if (spec.auxiliary) return true;
   // Only judge availability from entities HA actually knows; a disconnected
   // cache keeps the last persisted reading like any other sensor.
   if (view.knownCount || !device.entityId) device.haUnavailable = view.boundCount > 0 && !view.ok;
@@ -522,7 +688,7 @@ export function refreshMetricDevices(devices, getState) {
 /** Label face text: primary reading, plus the grade for air quality. */
 export function metricLabelValue(device) {
   const view = device?.metricView;
-  if (!view?.spec) return null;
+  if (!view?.spec || view.spec.auxiliary) return null;
   if (!view.ok) return null;
   const grade = view.grade && view.grade.id !== 'unknown' ? ` · ${view.grade.label}` : '';
   return { name: device.name || view.spec.shortTitle, value: view.primary.text + grade, on: true };

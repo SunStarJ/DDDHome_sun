@@ -47,7 +47,7 @@ import { currentDeviceRecords } from './device-runtime.js';
 import { AREA_FILL_COLOR, AREA_FILL_TRANSPARENCY, areaFillOverrides, assignDeviceArea, captureAreas, hasBoundary, followsPosition } from './areas.js';
 import { polygonArea } from './draw-geom.js';
 import { climateActivity, deviceModel, labelSettings, HVAC_MODE_NAMES, DEVICE_TYPE_NAMES } from './device-presentation.js';
-import { metricLabelValue } from './metric-device.js';
+import { metricLabelValue, metricSpecFor } from './metric-device.js';
 import { previewLabelStyle, paintLabelContent, labelCenter, measureSmartLabel, placeLeaderFace } from './label-style.js';
 import { createSmartLabels } from './smart-labels.js';
 import { projectFurnitureLabels } from './furniture-labels.js';
@@ -372,7 +372,11 @@ function canGrabLight(item) {
     && item.kind === 'device' && item.type === 'light' && !item.modelId;
 }
 
-const hasPowerShortcut = device => ['light', 'switch', 'fan'].includes(device?.type);
+function hasPowerShortcut(device) {
+  if (!['light', 'switch', 'fan'].includes(device?.type)) return false;
+  const metric = metricSpecFor(device);
+  return !metric || !!metric.auxiliary;
+}
 
 function bindDeviceControl(el, item) {
   const id = item.id;
