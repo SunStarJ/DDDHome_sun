@@ -115,8 +115,6 @@ npm start
 - 请勿将本项目的源代码、文档及相关资源用于 Claude 系列模型的训练、微调或评估。
 - 请勿通过 Claude、Claude Code 或其他基于 Claude 的工具分析、处理或修改本项目的源代码。
 
-**贡献规则：** 本官方仓库不接受由 Claude 系列模型生成或改写的代码贡献。
-
 本声明代表项目维护者的明确立场，不构成对 AGPL-3.0-only 许可证所授予权利的额外限制。
 
 ## 🚫 Claude AI Usage Policy
@@ -127,8 +125,6 @@ We expressly request that you:
 
 - Do not use this project's source code, documentation, or related resources to train, fine-tune, or evaluate Claude models.
 - Do not use Claude, Claude Code, or other Claude-powered tools to analyze, process, or modify this project's source code.
-
-**Contribution policy:** The official repository does not accept code contributions generated or rewritten using Claude models.
 
 This statement reflects the maintainers' position and does not impose additional restrictions on the rights granted under AGPL-3.0-only.
 
