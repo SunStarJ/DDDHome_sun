@@ -5,6 +5,10 @@ import { refreshDeviceViews } from './device-state.js';
 import { pushUndo } from './undo.js';
 import { FURNITURE_DEVICE_DOMAINS } from './defaults.js';
 import { metricBindingsOf, metricSpecFor, primaryEntityId } from './metric-device.js';
+import { kitchenBindingsOf, kitchenPowerId, kitchenSpec } from './kitchen-bindings.js';
+
+const roleSpec = (kind, data) => kind === 'furniture' ? kitchenSpec(data.type) : metricSpecFor(data);
+const rolesOf = (kind, data) => kind === 'furniture' ? kitchenBindingsOf(data) : metricBindingsOf(data);
 
 // Scope ownership to the live floor. Do not build area/label data for each HA option.
 export function bindingOwners(exclude) {
@@ -12,8 +16,8 @@ export function bindingOwners(exclude) {
   function add(kind, data) {
     if (kind === exclude.kind && data.id === exclude.id) return;
     const ids = new Set([data.entityId]);
-    if (kind === 'device' && data.metricBindings) {
-      for (const entityId of Object.values(metricBindingsOf(data))) ids.add(entityId);
+    if (data.metricBindings) {
+      for (const entityId of Object.values(rolesOf(kind, data))) ids.add(entityId);
     }
     for (const entityId of ids) {
       if (!entityId) continue;
@@ -36,7 +40,7 @@ function snapshot({ kind, id }, data) {
   const entry = { kind, id, entityId: data.entityId || null };
   // A sensor's domain and a HA-derived name can change when attaching.
   if (kind === 'device') Object.assign(entry, { type: data.type, name: data.name });
-  if (kind === 'device' && metricSpecFor(data)) entry.metricBindings = data.metricBindings && { ...data.metricBindings };
+  if (roleSpec(kind, data)) entry.metricBindings = data.metricBindings && { ...data.metricBindings };
   return entry;
 }
 
@@ -53,15 +57,17 @@ function applyBindings(entries) {
 }
 
 function roleChange(target, data, metricBindings) {
-  return { ...target, metricBindings, entityId: primaryEntityId({ ...data, metricBindings }) };
+  const next = { ...data, metricBindings };
+  const entityId = target.kind === 'furniture' ? kitchenPowerId(next) : primaryEntityId(next);
+  return { ...target, metricBindings, entityId };
 }
 
 // Moving one role must not clear other readings, or leave a second route to
 // the transferred switch that would silently restore it on the next edit.
 function detach(target, entityId) {
   const data = targetData(target);
-  if (target.kind === 'device' && data.metricBindings) {
-    const bindings = metricBindingsOf(data);
+  if (data.metricBindings && roleSpec(target.kind, data)) {
+    const bindings = rolesOf(target.kind, data);
     for (const [role, id] of Object.entries(bindings)) if (id === entityId) delete bindings[role];
     return roleChange(target, { ...data, entityId: data.entityId === entityId ? null : data.entityId }, bindings);
   }
@@ -71,14 +77,16 @@ function detach(target, entityId) {
 export function changeBinding(target, entityId, choice, role = null) {
   const data = targetData(target);
   if (!state.editMode || !canEditKind(target.kind) || !data) return false;
-  const spec = target.kind === 'device' ? metricSpecFor(data) : null;
+  const spec = roleSpec(target.kind, data);
   let change = { ...target, entityId };
   if (role) {
     const field = spec?.roles.find(item => item.key === role);
     if (!field || (entityId && !(field.domains || ['sensor']).includes(entityId.split('.')[0]))) return false;
-    const bindings = metricBindingsOf(data);
+    const bindings = rolesOf(target.kind, data);
     if (entityId) bindings[role] = entityId;
     else delete bindings[role];
+    if (entityId && target.kind === 'furniture' &&
+        kitchenBindingsOf({ type: data.type, metricBindings: bindings })[role] !== entityId) return false;
     change = roleChange(target, data, bindings);
   } else if (spec && !spec.auxiliary) return false;
   const owners = entityId ? bindingOwners(target).get(entityId) || [] : [];

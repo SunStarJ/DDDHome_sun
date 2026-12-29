@@ -50,7 +50,8 @@ test('厨电模型尺寸、门面及只读指示灯贴合面板', () => {
     assert.equal(furnitureModel(key), furnitureModel(type));
     assert.equal(modelWorkspace(type), 'appliances');
     assert.equal(frontOffset(type), 90);
-    assert.equal(FURNITURE_DEVICE_DOMAINS[type], undefined);
+    assert.deepEqual(FURNITURE_DEVICE_DOMAINS[type], key === 'dishwasher'
+      ? ['switch', 'sensor', 'binary_sensor'] : ['sensor', 'binary_sensor']);
     assert.ok(supportsPowerFeedback(type));
     const model = buildFurnitureParts(type);
     const bounds = new Box3().setFromObject(model, true);
@@ -138,6 +139,7 @@ test('厨电目录搜索、拖放、调整、SQLite 重载与 HA 只读电源反
         await bottom.fill(String(mount + .05));
         await bottom.blur();
         assert.equal(await page.locator('#ep-entity, #ep-device-control').count(), 0);
+        assert.equal(await page.locator('#ep-kitchen-bindings select').count(), key === 'dishwasher' ? 3 : 4);
         await page.selectOption('#ep-feedback-device', 'plug');
         await press('#selection-actions [data-action=rotate]');
         assert.ok(Math.abs((await snapshot()).at(-1).rotY - Math.PI / 2) < 1e-6);

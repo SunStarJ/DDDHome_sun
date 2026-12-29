@@ -1,13 +1,13 @@
 import { DEVICE_LAYERS, defaultDeviceLayer } from './device-organization.js';
 import { canEditKind, isKindFrozen, matchesDeviceFilter } from './canvas-layers.js';
 import { snapshotsEqual } from './edit-history.js';
-import { FURNITURE_DEVICE_DOMAINS } from './defaults.js';
+import { furnitureDeviceType } from './defaults.js';
 import { state } from './state.js';
 import { followsPosition } from './areas.js';
 
 export const isDeviceLayer = mode => DEVICE_LAYERS.some(layer => layer.id === mode);
 export function furnitureEditorLayer(type) {
-  const domain = FURNITURE_DEVICE_DOMAINS[type]?.[0];
+  const domain = furnitureDeviceType(type);
   return domain ? defaultDeviceLayer(domain) : 'layout';
 }
 export function entityEditorLayer(entity) {

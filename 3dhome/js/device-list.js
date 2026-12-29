@@ -95,7 +95,7 @@ export function refreshDeviceList() {
   const query = $('device-list-search').value.trim().toLocaleLowerCase();
   const devices = visibleDevices().filter(dev =>
     (!subset || subset.has(dev.id)) &&
-    `${dev.name} ${dev.room || ''} ${dev.entityId || ''} ${names[dev.type] || ''}`.toLocaleLowerCase().includes(query));
+    `${dev.name} ${dev.room || ''} ${dev.roleEntityIds?.join(' ') || dev.entityId || ''} ${dev.applianceName || names[dev.type] || ''}`.toLocaleLowerCase().includes(query));
   const keep = new Set(devices.map(dev => dev.id));
   for (const [id, row] of rows) if (!keep.has(id)) { row.remove(); rows.delete(id); }
   const list = $('device-list-items');
@@ -118,7 +118,7 @@ export function refreshDeviceList() {
     row.title = row.disabled ? '此对象已冻结或所在图层不可编辑' : '';
     row.querySelector('.existing-device-meta').textContent = dev.kind === 'collection'
       ? `${state.devices.filter(device => device.collectionId === dev.id).length} 个设备 · ${DEVICE_LAYERS.find(layer => layer.id === dev.layerId)?.name || '合集'}`
-      : `${dev.room || '未分区'} · ${names[dev.type] || '设备'} · ${dev.entityId ? (dev.haUnavailable ? '离线' : '已绑定') : '本地'}`;
+      : `${dev.room || '未分区'} · ${dev.applianceName || names[dev.type] || '设备'} · ${dev.entityId || dev.roleEntityIds?.length ? (dev.haUnavailable ? '离线' : '已绑定') : '本地'}`;
     if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
   }
   $('device-list-count').textContent = `${devices.length} 个${collectionsOnly ? '合集' : scenesOnly ? '场景控制点' : '设备'}`;

@@ -13,6 +13,7 @@ import { hasBoundary } from './areas.js';
 import { zoneReadings } from './zone-environment.js';
 import { isDeviceBindingCompatible } from './device-capabilities.js';
 import { hasHaBinding } from './metric-device.js';
+import { kitchenView } from './kitchen-bindings.js';
 import { selectPreviewModel } from './model-focus.js';
 import { getDeviceModel } from './device-models.js';
 
@@ -135,9 +136,12 @@ export function initHomeHub(runner) {
       // A missing primary doesn't invalidate another live metric or auxiliary
       // switch. Generic power permission is intentionally stricter.
       const meter = dev.metricView && !dev.metricView.spec.auxiliary ? dev.metricView : null;
-      const invalid = bound && (meter ? ha.ready && !meter.knownCount
+      const kitchen = dev.roleEntityIds && kitchenView(dev.object.userData, ha);
+      const invalid = bound && (kitchen ? ha.ready && !dev.roleEntityIds.some(id => ha.getState(id))
+        : meter ? ha.ready && !meter.knownCount
         : !isDeviceBindingCompatible(dev) || (ha.ready && !remote));
-      const offline = bound && (meter ? !ha.ready || ha.status !== 'connected' || dev.haUnavailable : !canControl(dev));
+      const offline = bound && (kitchen ? !kitchen.online
+        : meter ? !ha.ready || ha.status !== 'connected' || dev.haUnavailable : !canControl(dev));
       const energy = ['energy','power'].includes(measure?.[0]);
       if (![true, !offline && info.on && dev.type !== 'sensor', offline, !bound, low, invalid, energy][filter.selectedIndex]) continue;
       if (!groups.has(name)) groups.set(name,[]);
@@ -192,7 +196,7 @@ export function initHomeHub(runner) {
         row.append(detail);
         if (['energy','power'].includes(measure?.[0])) row.append(button('趋势',()=>showMeter(dev)));
         const model = dev.kind === 'furniture' ? dev.object : getDeviceModel(dev.id);
-        if (model?.visible && model.userData.entityId) row.append(button('定位',()=>{
+        if (model?.visible && (model.userData.entityId || dev.roleEntityIds?.length)) row.append(button('定位',()=>{
           if (!ready()) return;
           hub.close();
           selectPreviewModel(model,{focusCamera:true});

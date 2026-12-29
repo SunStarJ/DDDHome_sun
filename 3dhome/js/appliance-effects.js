@@ -3,6 +3,7 @@ import { state } from './state.js';
 import { home, furnitureGroup, requestRender } from './scene.js';
 import { WALL_H } from './constants.js';
 import { furnitureBaseType, supportsPowerFeedback } from './defaults.js';
+import { kitchenPowerId } from './kitchen-bindings.js';
 import { furnitureActivity } from './furniture-controls.js';
 import { getDeviceModel } from './device-models.js';
 import { deviceModel } from './device-presentation.js';
@@ -92,7 +93,14 @@ export function tickApplianceEffects(dt, ha, ready) {
     const base = furnitureBaseType(data.type);
     let mode;
     if (base === 'wallAc' || base === 'fan') mode = furnitureActivity(obj);
-    else if (data.feedbackDeviceId && supportsPowerFeedback(data.type) && hasPower(data.feedbackDeviceId, ha)) mode = 'power';
+    else if (supportsPowerFeedback(data.type)) {
+      // Explicit dishwasher power wins, including when unavailable. A legacy
+      // indicator may only display a state and never supplies a write target.
+      const power = kitchenPowerId(data);
+      const lit = power ? ha.ready && ha.status === 'connected' && ha.getState(power)?.state === 'on'
+        : data.feedbackDeviceId && hasPower(data.feedbackDeviceId, ha);
+      if (lit) mode = 'power';
+    }
     if (mode) activate(obj, base, mode, data.fanSpeed ?? 1);
   }
   for (const device of state.devices) {

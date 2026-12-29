@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { animatedFurniture, buildFurnitureParts, setCurtainOpenness } from "./furniture.js";
 import { FURNITURE_DEVICE_DOMAINS, furnitureName, supportsPowerFeedback } from "./defaults.js";
 import { furnitureMount } from './furniture-mount.js';
+import { furnitureBindingFields } from './floor-data.js';
 import { WALL_H, WALL_T } from "./constants.js";
 import { state, nextId } from "./state.js";
 import {
@@ -540,7 +541,7 @@ export function createFurniture(type, x, z, rotY = 0, opts = {}) {
     type,
     name: opts.name || furnitureName(type) || type,
     editable: true,
-    entityId: opts.entityId || null,
+    ...furnitureBindingFields(opts, type),
     label: opts.label ? { ...opts.label } : undefined,
     modelHidden: !!opts.modelHidden,
   };

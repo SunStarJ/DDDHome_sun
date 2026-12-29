@@ -1,20 +1,24 @@
 import { entities, requestRender } from './scene.js';
 import { state } from './state.js';
 import { openExclusivePanel, hidePanel, toast } from './utils.js';
-import { scheduleAutoSave } from './floors.js';
+import { isFloorSceneReady, scheduleAutoSave } from './floors.js';
 import { animateCurtainOpenness, stopCurtainAnimation } from './furniture.js';
 import { FURNITURE_DEVICE_DOMAINS, furnitureBaseType, furnitureName } from './defaults.js';
 import { coverOptions, renderDeviceCard } from './device-cards.js';
 import { deviceCapabilities, extraService } from './device-capabilities.js';
 import { climateActivity, HVAC_MODE_NAMES } from './device-presentation.js';
 import { deviceAreaName } from './areas.js';
+import { kitchenSpec, kitchenView } from './kitchen-bindings.js';
+import { createKitchenCard } from './kitchen-card.js';
 import { setSelectionScan, clearSelectionScan, getSelectionScanState } from './selection-scan.js';
 
 let ha;
+let kitchenCard;
 let selected = null;
 const runtime = new Map();
 const $ = id => document.getElementById(id);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const attached = obj => !!obj?.parent && entities.get(obj.userData.id) === obj;
 
 export function furnitureDomains(type) {
   return FURNITURE_DEVICE_DOMAINS[type] || [];
@@ -23,12 +27,14 @@ export function furnitureDomains(type) {
 export const getFurnitureDomains = furnitureDomains;
 
 export function onBindingChanged(obj) {
-  record(obj);
+  if (!kitchenSpec(obj.userData.type)) record(obj);
   refreshFurnitureControls();
   requestRender();
 }
 
 export function furnitureLabelInfo(obj) {
+  const kitchen = kitchenView(obj.userData, ha);
+  if (kitchen) return { name: obj.userData.name || kitchen.spec.name, value: kitchen.summary, on: kitchen.on };
   const type = furnitureDomains(obj.userData.type)[0];
   if (!type) return null;
   const entity = ha?.getState(obj.userData.entityId);
@@ -70,7 +76,10 @@ function modelValue(obj) {
 }
 
 function available(obj) {
-  if (!obj.parent || entities.get(obj.userData.id) !== obj) return false;
+  // Kitchen power is a dedicated, explicit card action, never a room task
+  // or an implicit local/HA control through the classic furniture inputs.
+  if (kitchenSpec(obj.userData.type)) return false;
+  if (!attached(obj)) return false;
   const id = obj.userData.entityId;
   if (!id) return furnitureDomains(obj.userData.type)[0] !== 'climate';
   if (!furnitureDomains(obj.userData.type).includes(id.split('.')[0])) return false;
@@ -237,8 +246,19 @@ function value(id, next) {
 }
 
 function render() {
-  if (!selected || !$('furniture-control-panel')) return;
+  const panel = $('furniture-control-panel');
+  if (!selected || !panel) return;
   const obj = selected;
+  const area = deviceAreaName(obj.position, state.zones) || state.floorsStore.find(f => f.id === state.activeFloorId)?.name;
+  const kitchen = kitchenView(obj.userData, ha);
+  if (kitchen) {
+    $('furniture-control-title').textContent = obj.userData.name || kitchen.spec.name;
+    $('furniture-control-entity').textContent = [area, kitchen.spec.name].filter(Boolean).join(' · ');
+    $('furniture-control-status').textContent = kitchen.online ? '已连接' : kitchen.summary;
+    kitchenCard.render(obj, kitchen);
+    return;
+  }
+  kitchenCard.clear();
   const entry = record(obj);
   const dev = cardDevice(obj);
   const { entityId } = dev;
@@ -249,7 +269,6 @@ function render() {
   const category = furnitureName(dev.modelId);
   const friendly = entity?.attributes?.friendly_name;
   $('furniture-control-title').textContent = dev.name || category;
-  const area = deviceAreaName(obj.position, state.zones) || state.floorsStore.find(f => f.id === state.activeFloorId)?.name;
   $('furniture-control-entity').textContent = [area, friendly && friendly !== $('furniture-control-title').textContent
     ? friendly : category].filter(Boolean).join(' · ');
   $('furniture-control-status').textContent = !obj.userData.entityId ? type === 'climate' ? '请在编辑模式绑定空调设备' : '本地模拟' : enabled ? '已连接' : '离线 · 保留最后状态';
@@ -285,10 +304,10 @@ function render() {
     value('furniture-climate-temperature', entry.value.temperature);
     $('furniture-temperature-unit').textContent = caps.unit;
   }
-  $('furniture-control-panel').querySelectorAll('.panel-body input, .panel-body select, .panel-body button').forEach(control => { control.disabled = !enabled; });
+  panel.querySelectorAll('.panel-body input, .panel-body select, .panel-body button').forEach(control => { control.disabled = !enabled; });
   if (!state.editMode) {
     const current = entry.value;
-    renderDeviceCard($('furniture-control-panel'), {
+    renderDeviceCard(panel, {
       ...dev,
       on: type === 'cover' ? current.position > 0 : type === 'fan' ? current.on : current.mode !== 'off',
       brightness: type === 'cover' ? current.position : current.speed,
@@ -299,19 +318,23 @@ function render() {
 
 export function refreshFurnitureControls() {
   for (const obj of entities.values()) {
-    if (!furnitureDomains(obj.userData.type).length) continue;
+    if (!furnitureDomains(obj.userData.type).length || kitchenSpec(obj.userData.type)) continue;
     const entry = record(obj);
     if (entry.entityId && available(obj)) syncEntity(obj, ha.getState(entry.entityId));
     else if (!entry.entityId) { entry.value = modelValue(obj); entry.confirmed = { ...entry.value }; }
   }
   for (const [obj, entry] of runtime) if (!obj.parent) { clearTimeout(entry.timer); runtime.delete(obj); }
-  if (selected && !selected.parent) { selected = null; hidePanel('furniture-control-panel'); }
+  if (selected && !attached(selected)) {
+    selected = null;
+    hidePanel('furniture-control-panel');
+  }
   render();
 }
 
 export function openFurnitureControls(obj) {
   if (state.editMode) return false;
-  if (!obj || !furnitureDomains(obj.userData.type).length || !ha) return false;
+  if (!attached(obj) || !furnitureDomains(obj.userData.type).length || !ha) return false;
+  if (kitchenSpec(obj.userData.type) && !isFloorSceneReady()) return false;
   selected = obj;
   refreshFurnitureControls();
   openExclusivePanel('furniture-control-panel');
@@ -341,12 +364,18 @@ export function initFurnitureControls({ ha: client }) {
     <div id="furniture-fan-controls"><label class="furniture-control-number">启停<input type="checkbox" id="furniture-fan-power" aria-label="风扇启停"></label><div id="furniture-speed-row"><label for="furniture-fan-speed">转速 <output id="furniture-speed-value"></output></label><input id="furniture-fan-speed" type="range" min="0" max="100" step="1" aria-label="风扇转速"></div></div>
     <div id="furniture-climate-controls"><label id="furniture-mode-row" class="furniture-control-number">模式<select id="furniture-climate-mode" aria-label="空调模式"></select></label><label id="furniture-temperature-row" class="furniture-control-number">目标温度<input id="furniture-climate-temperature" type="number" aria-label="空调目标温度"><span id="furniture-temperature-unit"></span></label></div></div>`;
   document.body.appendChild(panel);
+  kitchenCard = createKitchenCard(panel, ha, obj => selected === obj && attached(obj) && isFloorSceneReady());
+  // Invalidate queued clicks even when the same panel reopens in this task.
+  document.addEventListener('panel-hiding', event => {
+    if (event.detail.id === panel.id) kitchenCard.clear();
+  });
   $('furniture-control-close').addEventListener('click', () => { selected = null; clearSelectionScan(); hidePanel(panel.id); });
   const toggle = panel.querySelector('.panel-sheet-toggle');
   new MutationObserver(() => {
     if (!panel.classList.contains('hidden')) return;
     if (selected && getSelectionScanState().id === selected.userData.id) clearSelectionScan();
     selected = null;
+    kitchenCard.clear();
     if (panel.classList.contains('sheet-collapsed')) panel.classList.remove('sheet-collapsed');
     toggle.setAttribute('aria-expanded', 'true');
     toggle.setAttribute('aria-label', '收起面板');
@@ -373,13 +402,14 @@ export function initFurnitureControls({ ha: client }) {
   panel.addEventListener('focusout', () => requestAnimationFrame(render));
   ha.onState((id, entity, _old, meta) => {
     for (const obj of entities.values()) {
-      if (!furnitureDomains(obj.userData.type).length || !obj.userData.entityId) continue;
+      if (!obj.userData.entityId || !furnitureDomains(obj.userData.type).length || kitchenSpec(obj.userData.type)) continue;
       if (meta?.full || id === obj.userData.entityId) syncEntity(obj, meta?.full ? ha.getState(obj.userData.entityId) : entity, true);
     }
     render();
     requestRender();
   });
   ha.onStatus(status => {
+    if (status !== 'connected') kitchenCard.clear();
     if (status !== 'connected') for (const [obj, entry] of runtime) {
       if (!entry.entityId) continue;
       entry.value = { ...entry.confirmed };

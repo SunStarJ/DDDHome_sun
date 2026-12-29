@@ -3,7 +3,8 @@ import { state } from './state.js';
 import { entities, labelsEl, camera, wrap } from './scene.js';
 import { furnitureEditorLayer } from './editor-layers.js';
 import { matchesPreviewLayer } from './device-organization.js';
-import { FURNITURE_DEVICE_DOMAINS } from './defaults.js';
+import { furnitureDeviceType } from './defaults.js';
+import { kitchenDisplayKey } from './kitchen-bindings.js';
 import { labelSettings } from './device-presentation.js';
 import { canvasLayerVisible, canEditKind, isKindVisible, matchesDeviceFilter } from './canvas-layers.js';
 import { defaultWallHeight } from './floor-height.js';
@@ -73,11 +74,12 @@ export function projectFurnitureLabels(rect = wrap.getBoundingClientRect(), devi
       if (!state.editMode && !matchesPreviewLayer(furnitureEditorLayer(obj.userData.type), state.currentMode)) continue;
       if (!matchesDeviceFilter(obj)) continue;
       const settings = labelSettings(obj.userData.label);
-      if (shown.has(obj.userData.entityId)) continue;
+      const displayKey = !state.editMode && kitchenDisplayKey(obj.userData);
+      if (displayKey && shown.has(displayKey)) continue;
       if (!settings.visible || (!settings.showName && !settings.showState)) continue;
       const info = hooks.describe?.(obj);
       if (!info) continue;
-      if (!state.editMode && obj.userData.entityId) shown.add(obj.userData.entityId);
+      if (displayKey) shown.add(displayKey);
       active.add(id);
       let el = labels.get(id);
       if (!el) {
@@ -104,7 +106,7 @@ export function projectFurnitureLabels(rect = wrap.getBoundingClientRect(), devi
       }
       const name = settings.showName ? info.name : '';
       const value = settings.showState ? info.value : '';
-      const type = FURNITURE_DEVICE_DOMAINS[obj.userData.type]?.[0] || obj.userData.type;
+      const type = furnitureDeviceType(obj.userData.type) || obj.userData.type;
       let face = faces.get(el);
       if (!face || face.style !== style || face.type !== type || face.on !== info.on ||
           face.name !== name || face.value !== value || face.narrow !== (rect.width <= 900)) {

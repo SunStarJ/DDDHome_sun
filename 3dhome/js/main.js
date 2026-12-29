@@ -597,6 +597,15 @@ initSelectionActions({
   },
   canBind: obj => furnitureDomains(obj.userData.type)?.length > 0,
   bind: selected => {
+    if (selected.device?.roleEntityIds) {
+      $('editor-properties-toggle').click();
+      revealEditorInspector();
+      selectionProperties(selected);
+      const fields = $('ep-kitchen-bindings');
+      fields?.scrollIntoView({ block: 'nearest' });
+      fields?.querySelector('.entity-picker-trigger')?.focus({ preventScroll: true });
+      return;
+    }
     selectionProperties(selected);
     openEntityPickerForSelect($(selected.kind === 'device' ? 'entity-select' : 'ep-entity'));
   },

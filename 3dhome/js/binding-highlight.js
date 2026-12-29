@@ -4,6 +4,7 @@ import { home, furnitureGroup } from './scene.js';
 import { entityEditorLayer } from './editor-layers.js';
 import { matchesPreviewLayer } from './device-organization.js';
 import { FURNITURE_DEVICE_DOMAINS } from './defaults.js';
+import { kitchenBindingsOf, kitchenSpec } from './kitchen-bindings.js';
 import { isDeviceBindingCompatible } from './device-capabilities.js';
 import { getSelectionScanState } from './selection-scan.js';
 
@@ -21,8 +22,9 @@ function matches(object, selectedId) {
   const data = object.userData;
   // A selected model already owns its yellow highlight.
   if (data.id === selectedId) return false;
-  if (!object.visible || data.modelHidden || typeof data.entityId !== 'string' ||
-      !/^[^.\s]+\.[^.\s]+$/.test(data.entityId) || !matchesPreviewLayer(entityEditorLayer(object), state.currentMode)) return false;
+  if (!object.visible || data.modelHidden || !matchesPreviewLayer(entityEditorLayer(object), state.currentMode)) return false;
+  if (data.kind === 'furniture' && kitchenSpec(data.type)) return Object.keys(kitchenBindingsOf(data)).length > 0;
+  if (typeof data.entityId !== 'string' || !/^[^.\s]+\.[^.\s]+$/.test(data.entityId)) return false;
   if (data.kind === 'device') return isDeviceBindingCompatible(data);
   return FURNITURE_DEVICE_DOMAINS[data.type]?.includes(data.entityId.split('.')[0]);
 }

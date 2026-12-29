@@ -3,7 +3,28 @@
  * Commit a live snapshot into the store without touching other floors.
  */
 import { zoneEnvironmentFields } from './zone-bindings.js';
+import { kitchenBindingsOf, kitchenPowerId, kitchenSpec } from './kitchen-bindings.js';
 import { WALL_T } from './constants.js';
+
+// The classic binding for a kitchen appliance is derived, never a second
+// route to a switch. Do not retain empty maps after unbinding the last role.
+export function furnitureBindingFields(data, type = data.type) {
+  if (!kitchenSpec(type)) return { entityId: data.entityId || null };
+  const source = { type, metricBindings: data.metricBindings };
+  const metricBindings = kitchenBindingsOf(source);
+  return { entityId: kitchenPowerId(source), ...(Object.keys(metricBindings).length ? { metricBindings } : {}) };
+}
+
+function cloneFurnitureSnapshot({ metricView: _metrics, kitchenView: _readings, ...item }) {
+  if (kitchenSpec(item.type)) {
+    const fields = furnitureBindingFields(item);
+    delete item.metricBindings;
+    Object.assign(item, fields);
+  }
+  if (item.scale && typeof item.scale === 'object') item.scale = { ...item.scale };
+  if (item.label) item.label = { ...item.label };
+  return item;
+}
 
 export function cloneZoneSnapshot({ points, environment, ...zone }) {
   return {
@@ -21,11 +42,7 @@ export function cloneFloorSnapshot(f = {}) {
     ...(Number.isFinite(f.floorHeight) ? { floorHeight: f.floorHeight } : {}),
     sceneTags: (f.sceneTags || []).map(tag => ({ ...tag })),
     walls: (f.walls || []).map((w) => ({ ...w, thickness: WALL_T })),
-    furniture: (f.furniture || []).map((x) => ({
-      ...x,
-      scale: x.scale && typeof x.scale === "object" ? { ...x.scale } : x.scale,
-      ...(x.label ? { label: { ...x.label } } : {}),
-    })),
+    furniture: (f.furniture || []).map(cloneFurnitureSnapshot),
     doors: (f.doors || []).map((d) => ({ ...d })),
     windows: (f.windows || []).map((w) => ({ ...w })),
     devices: (f.devices || []).map(({ metricView: _runtime, ...d }) => ({ ...d, ...(d.scale ? { scale: { ...d.scale } } : {}), ...(d.label ? { label: { ...d.label } } : {}) })),

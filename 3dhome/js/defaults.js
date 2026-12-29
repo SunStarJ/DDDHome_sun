@@ -108,6 +108,8 @@ export function validPowerFeedback({ type, feedbackDeviceId }) {
 }
 
 export const FURNITURE_DEVICE_DOMAINS = {
+  steamOven: ['sensor', 'binary_sensor'],
+  dishwasher: ['switch', 'sensor', 'binary_sensor'],
   curtain: ['cover'],
   rollerBlind: ['cover'],
   fan: ['fan'],
@@ -116,4 +118,11 @@ export const FURNITURE_DEVICE_DOMAINS = {
 for (const type of [...models.keys(), ...aliases.keys()]) {
   const group = furnitureBaseType(type);
   if (FURNITURE_DEVICE_DOMAINS[group]) FURNITURE_DEVICE_DOMAINS[type] = FURNITURE_DEVICE_DOMAINS[group];
+}
+
+// A multi-entity appliance is an appliance, not a standalone sensor or
+// switch. Use its presentation type for the editor filter and preview tab.
+export function furnitureDeviceType(type) {
+  const group = furnitureBaseType(type);
+  return group === 'steamOven' || group === 'dishwasher' ? group : FURNITURE_DEVICE_DOMAINS[type]?.[0];
 }

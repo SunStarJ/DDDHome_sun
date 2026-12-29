@@ -5,7 +5,10 @@ import { isFloorSceneReady } from './floors.js';
 
 // Build tasks from live records, never from the cards of a departing floor.
 function tasksFor(members, on, powerTask) {
-  const tasks = [], seen = new Set();
+  // Don't reach the dishwasher indirectly via a shared indicator switch.
+  const tasks = [], seen = new Set(members
+    .filter(d => d.kind === 'furniture' && d.type === 'dishwasher' && d.entityId)
+    .map(d => d.entityId));
   for (const dev of members) {
     if (dev.entityId && seen.has(dev.entityId)) continue;
     const run = powerTask(dev, on);

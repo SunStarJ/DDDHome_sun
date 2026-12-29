@@ -7,7 +7,7 @@ import { computeMetricView } from './metric-device.js';
 export function uniqueByEntity(records, scope = null) {
   const seen = new Set();
   return records.filter(record => {
-    const { entityId } = record;
+    const entityId = record.kind === 'furniture' ? record.displayKey ?? record.entityId : record.entityId;
     if (!entityId) return true;
     const key = scope ? scope(record) + ':' + entityId : entityId;
     if (seen.has(key)) return false;

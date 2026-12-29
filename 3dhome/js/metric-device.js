@@ -173,7 +173,7 @@ export function metricBoundEntities(device) {
 
 /** Display/connection only. An independent reading or switch is not a power target. */
 export function hasHaBinding(device) {
-  if (device?.entityId) return true;
+  if (device?.entityId || device?.roleEntityIds?.length) return true;
   if (!device?.metricBindings) return false;
   const spec = metricSpecFor(device);
   // Auxiliary filter sensors don't change a local fan's own connection state.

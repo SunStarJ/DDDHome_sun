@@ -45,6 +45,8 @@ export function defaultSensorIconKey(device = {}) {
 
 /** Shared line icons for room cards, movable device markers and lists. */
 export function deviceGlyph(device) {
+  if (device?.type === 'steamOven') return 'M3 3h18v18H3zM3 8h18M6 5.5h.4m11.2 0h.4M7 11h10M8 18c2-2-2-2 0-4m4 4c2-2-2-2 0-4m4 4c2-2-2-2 0-4';
+  if (device?.type === 'dishwasher') return 'M4 3h16v18H4zM4 8h16M7 5.5h.3m6.7 0h3M7 14a5 5 0 0 0 10 0M9 14v-3m3 3v-3m3 3v-3';
   // An explicit choice always wins for sensors; other types keep their
   // dedicated artwork so every consumer stays in agreement.
   if (['sensor', 'binary_sensor'].includes(device?.type) && device?.sensorIcon && glyphs[device.sensorIcon]) {

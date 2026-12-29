@@ -138,7 +138,8 @@ export function syncSelectionActions(force = false) {
     move: selected.kind !== 'zone', snap: kind === 'wall' || furniture, 'rotate-mode': rotatable,
     rotate: rotatable && object.userData.kind !== 'wall',
     duplicate: furniture || kind === 'wall' || selected.kind === 'device',
-    'duplicate-shared': nearby && !!(selected.kind === 'device' ? selected.value : selected.device)?.entityId,
+    'duplicate-shared': nearby && !!(selected.kind === 'device' ? selected.value.entityId
+      : selected.device?.entityId || selected.device?.roleEntityIds?.length),
     'add-door': kind === 'wall', 'add-window': kind === 'wall',
     properties: true, bind: selected.kind === 'device' || (furniture && hooks.canBind?.(selected.value)),
     collection: selected.kind === 'device', delete: true, add: furniture || selected.kind === 'device',

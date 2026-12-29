@@ -1,0 +1,54 @@
+#device-card-dialog .kitchen-visual {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 12px;
+  margin: 6px 0 16px;
+}
+#device-card-dialog .kitchen-visual svg {
+  width: 46%;
+  max-width: 152px;
+  color: #98acbe;
+}
+#device-card-dialog [data-energized=true] .kitchen-visual svg { color: var(--mint); }
+#device-card-dialog [data-card-kind=steamOven][data-energized=true] .kitchen-visual svg { color: #ffc58a; }
+#device-card-dialog .kitchen-summary {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+  font-size: clamp(19px, 2vw, 24px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+#device-card-dialog #panel-dock #kitchen-power {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--button);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#device-card-dialog #panel-dock #kitchen-power:is(:enabled:hover, [aria-pressed=true]) {
+  color: var(--mint);
+  background: #35594fcf;
+  border-color: #7fdab885;
+}
+#device-card-dialog #panel-dock #kitchen-power:disabled { cursor: not-allowed; }
+#device-card-dialog .kitchen-card .card-meter-row { padding: 11px 13px; }
+#device-card-dialog .kitchen-card [data-kitchen-reading=waterShortage].warn,
+#device-card-dialog .kitchen-card:has([data-kitchen-reading=waterShortage].warn) .kitchen-summary { color: #ffb78e; }
+#device-card-dialog #panel-dock [data-connection=unbound] #furniture-control-status { color: var(--soft); }
+
+@media (max-height: 520px) {
+  #device-card-dialog .kitchen-visual { margin: 0 0 8px; }
+  #device-card-dialog .kitchen-visual svg { max-height: 80px; }
+  #device-card-dialog .kitchen-summary { gap: 5px; font-size: 18px; }
+  #device-card-dialog .kitchen-card .card-meter-row { padding-block: 7px; }
+}

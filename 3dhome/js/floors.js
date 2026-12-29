@@ -41,7 +41,7 @@ import { useFloorHistory, forgetFloorHistory, pushUndo } from "./undo.js";
 import { createFloorTransaction } from './edit-history.js';
 import { resolveSavedLayout, persistLayout, loadLayoutFromSqlite } from "./storage.js";
 import { LAYOUT_VERSION } from './layout-schema.js';
-import { cloneFloorSnapshot, cloneZoneSnapshot, commitFloorIntoStore, shouldCommitSnapshot, floorsInDisplayOrder } from "./floor-data.js";
+import { cloneFloorSnapshot, cloneZoneSnapshot, commitFloorIntoStore, shouldCommitSnapshot, floorsInDisplayOrder, furnitureBindingFields } from "./floor-data.js";
 import { createDemoHome } from './demo-home.js';
 import { isDemoScene } from './floor-scene-logic.js';
 import { setViewMode, fitCameraToLayout, apply3dOrbitSettings, cameraProgress, framingDistanceForBounds, STACK_PHI, syncViewUi, captureFloorView, restoreFloorView, resetFloorViewSession, clearViewSessions, interruptViewTransition } from "./view.js";
@@ -98,7 +98,7 @@ export function captureCurrentFloorData() {
         z: obj.position.z,
         rotY: obj.rotation.y,
         scale: { x: obj.scale.x, y: obj.scale.y, z: obj.scale.z },
-        entityId: u.entityId || null,
+        ...furnitureBindingFields(u),
         ...(u.feedbackDeviceId ? { feedbackDeviceId: u.feedbackDeviceId } : {}),
         label: labelSettings(u.label), modelHidden: !!u.modelHidden,
         openness: u.openness,
@@ -372,6 +372,7 @@ export function applyFloorSnapshot(floor, { clearHistory = true, preserveLights 
       scale: f.scale,
       y: f.y,
       entityId: f.entityId,
+      metricBindings: f.metricBindings,
       feedbackDeviceId: f.feedbackDeviceId,
       label: f.label, modelHidden: f.modelHidden,
       openness: f.openness,
@@ -514,6 +515,7 @@ function buildStackedLift(floor, index) {
       scale: furn.scale,
       y: furn.y,
       entityId: furn.entityId,
+      metricBindings: furn.metricBindings,
       feedbackDeviceId: furn.feedbackDeviceId,
       label: furn.label, modelHidden: furn.modelHidden,
       openness: furn.openness,
@@ -1335,7 +1337,7 @@ export function duplicateFloor() {
       item.id = id;
       if ('entityId' in item) item.entityId = null;
       // Independent roles can target real switches even without an entityId.
-      if (key === 'devices') delete item.metricBindings;
+      if (key === 'devices' || key === 'furniture') delete item.metricBindings;
       if (key === 'zones') delete item.environment;
       delete item.haUnavailable;
     }

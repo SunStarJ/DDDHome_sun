@@ -2,6 +2,7 @@
 import { validateModelPalette } from './model-palette.js';
 import { validateDevicePresentation } from './device-presentation.js';
 import { validPowerFeedback } from './defaults.js';
+import { validateKitchenBindings } from './kitchen-bindings.js';
 import { validateZoneEnvironment } from './zone-bindings.js';
 
 export const LAYOUT_VERSION = 5;
@@ -44,7 +45,10 @@ function validateEntities(items, field, ids, location) {
     if (coordinates[field].some(key => !Number.isFinite(item[key]))) invalid(`${path} 坐标无效`);
     if (dimensions.some(key => key in item && !Number.isFinite(item[key]))) invalid(`${path} 对象尺寸无效`);
     if (field === 'devices' || field === 'furniture') validateDevicePresentation(item);
-    if (field === 'furniture' && !validPowerFeedback(item)) invalid(`${path}.feedbackDeviceId 电源指示来源无效`);
+    if (field === 'furniture') {
+      validateKitchenBindings(item);
+      if (!validPowerFeedback(item)) invalid(`${path}.feedbackDeviceId 电源指示来源无效`);
+    }
     if (field === 'deviceCollections' && 'useAnchorHeight' in item && typeof item.useAnchorHeight !== 'boolean') {
       invalid(`${path}.useAnchorHeight 必须是布尔值`);
     }

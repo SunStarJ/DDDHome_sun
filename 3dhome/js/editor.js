@@ -68,6 +68,9 @@ import {
 import { syncOrbitMouseForTool, setViewMode, interruptViewTransition } from "./view.js";
 import { centerPlacement, pointPlacement, visibleEditingRect } from './placement-space.js';
 import { attachEntityPicker } from './entity-picker.js';
+import { kitchenPowerId, kitchenSpec } from './kitchen-bindings.js';
+import { createKitchenBindingsPanel } from './kitchen-bindings-panel.js';
+import { furnitureBindingFields } from './floor-data.js';
 import { syncEditorField, commitEditorField, showFieldError } from './editor-drafts.js';
 import { pushUndo, performUndo as undoEdit, performRedo as redoEdit, clearUndo, setUndoApplier, historyState } from "./undo.js";
 import { furnitureModel, supportsPowerFeedback, FURNITURE_DEVICE_DOMAINS as furnitureDomains } from "./defaults.js";
@@ -484,7 +487,8 @@ function entitySnapshot(obj) {
     scale: { x: obj.scale.x, y: obj.scale.y, z: obj.scale.z },
     width: u.width, height: u.height, thickness: u.thickness, length: u.length,
     openAngle: u.openAngle, sillHeight: u.sillHeight, wallId: u.wallId,
-    entityId: u.entityId, feedbackDeviceId: u.feedbackDeviceId,
+    ...(u.kind === 'furniture' ? furnitureBindingFields(u) : { entityId: u.entityId }),
+    feedbackDeviceId: u.feedbackDeviceId,
     openness: u.openness, running: u.running, fanSpeed: u.fanSpeed,
     label: u.label ? { ...u.label } : undefined, modelHidden: !!u.modelHidden,
     ...(u.kind === 'device' ? { deviceOrganization: captureDeviceOrganization(state) } : {}),
@@ -1785,6 +1789,8 @@ export function refreshEditPanel() {
   }
 
   const u = state.selected.userData;
+  const kitchen = u.kind === 'furniture' && kitchenSpec(u.type);
+  const directPower = kitchen && kitchenPowerId(u);
   title.textContent = u.name || (u.kind === "wall" ? "墙体" : u.kind === "door" ? "门" : u.kind === "window" ? "窗户" : "家具");
   if (typeEl) typeEl.textContent = u.kind === "wall" ? "墙体" : u.kind === "door" ? "门" : u.kind === "window" ? "窗户" : `3D 模型 · ${furnitureGroupName(u.type)}`;
   const rot = ((state.selected.rotation.y * 180) / Math.PI).toFixed(1);
@@ -1831,7 +1837,7 @@ export function refreshEditPanel() {
         ${canOrient(furnitureModel(u.type)?.group) ? '<button type="button" id="ep-auto-facing">自动校正</button>' : ''}
         <button type="button" id="ep-flip-facing">翻转 180°</button></div>`;
     }
-    if (furnitureDomains[u.type]) {
+    if (furnitureDomains[u.type] && !kitchen) {
       extra += `
       <div class="field"><label for="ep-entity">绑定 HA ${furnitureDomains[u.type].join(' / ')}</label>
         <select id="ep-entity"><option value="">— 未绑定 —</option></select>
@@ -1842,8 +1848,10 @@ export function refreshEditPanel() {
       }
     } else if (supportsPowerFeedback(u.type)) {
       extra += `<div class="field"><label for="ep-feedback-device">电源指示来源（只读）</label>
-        <select id="ep-feedback-device"><option value="">不显示电源状态</option></select>
-      </div><p class="field-hint">${state.devices.some(d => d.type === 'switch')
+        <select id="ep-feedback-device"><option value="">${directPower ? '跟随已绑定的电源' : '不显示电源状态'}</option></select>
+      </div><p class="field-hint">${directPower
+        ? '指示灯跟随已绑定的洗碗机电源。解除电源绑定后可使用本层只读来源。'
+        : state.devices.some(d => d.type === 'switch')
         ? '预览时跟随本层开关显示通电状态，不控制设备。'
         : '本层暂无开关。可在「电器」中添加开关。'}</p>`;
     }
@@ -1856,6 +1864,9 @@ export function refreshEditPanel() {
   showFurnitureFacing();
   $('ep-auto-facing')?.addEventListener('click', () => adjustSelectedFacing(false));
   $('ep-flip-facing')?.addEventListener('click', () => adjustSelectedFacing(true));
+  if (kitchen) {
+    body.insertBefore(createKitchenBindingsPanel(state.selected, kitchen, ha), $('ep-feedback-device')?.closest('.field') || null);
+  }
   if (u.kind === 'furniture' && furnitureDomains[u.type]?.length) {
     const object = state.selected;
     const modelField = document.createElement('div'); modelField.className = 'field';
@@ -1973,8 +1984,8 @@ export function refreshEditPanel() {
         missing.disabled = true;
         feedback.add(missing);
       }
-      feedback.disabled = feedback.options.length === 1;
-      bind('ep-feedback-device', () => {
+      feedback.disabled = !!directPower || feedback.options.length === 1;
+      if (!directPower) bind('ep-feedback-device', () => {
         u.feedbackDeviceId = state.devices.find(d => d.type === 'switch' && d.id === feedback.value)?.id || null;
       });
     }
@@ -2160,11 +2171,12 @@ export function duplicateSelected({ shareBinding = false } = {}) {
         name: u.name,
         y: state.selected.position.y,
         scale: { x: state.selected.scale.x, y: state.selected.scale.y, z: state.selected.scale.z },
-        entityId: shareBinding ? u.entityId : null, label: labelSettings(u.label), modelHidden: !!u.modelHidden,
+        ...(shareBinding ? furnitureBindingFields(u) : {}),
+        label: labelSettings(u.label), modelHidden: !!u.modelHidden,
         openness: u.openness, running: u.running, fanSpeed: u.fanSpeed,
       }
     );
-    if (clone.userData.entityId) syncFurnitureBinding(clone);
+    if (clone.userData.entityId || clone.userData.metricBindings) syncFurnitureBinding(clone);
     pushUndo({ type: "addEntities", ids: [clone.userData.id] });
     selectEntity(clone);
     scheduleAutoSave();
@@ -2977,9 +2989,9 @@ function onPointerUp(e) {
 
 export function initEditor() {
   document.addEventListener('entitybindingschange', ({ detail }) => {
-    const furniture = detail.find(entry => entry.kind === 'furniture');
-    if (furniture) syncFurnitureBinding(entities.get(furniture.id));
-    if (detail.some(entry => entry.kind === 'furniture' && entry.id === state.selected?.userData.id)) queueMicrotask(refreshEditPanel);
+    const furniture = detail.filter(entry => entry.kind === 'furniture');
+    for (const { id } of furniture) syncFurnitureBinding(entities.get(id));
+    if (furniture.some(entry => entry.id === state.selected?.userData.id)) queueMicrotask(refreshEditPanel);
   });
   // Keep the selection frame, but let a selected wall show the actual paint
   // while the palette is open. Restore the highlight using the latest finish.
@@ -3356,6 +3368,10 @@ export function initEditor() {
       for (const key of ["name", "width", "height", "thickness", "length", "openAngle", "sillHeight", "wallId", "entityId", "feedbackDeviceId", "openness", "running", "fanSpeed", "label", "modelHidden"]) {
         if (preserveLiveState && ['openness', 'running', 'fanSpeed'].includes(key)) continue;
         obj.userData[key] = v[key];
+      }
+      if (kitchenSpec(v.type)) {
+        delete obj.userData.metricBindings;
+        Object.assign(obj.userData, furnitureBindingFields(v));
       }
       synchronizeEditedEntity(obj);
       refreshEditPanel();

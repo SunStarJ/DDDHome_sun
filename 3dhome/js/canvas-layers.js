@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { FURNITURE_DEVICE_DOMAINS } from './defaults.js';
+import { furnitureDeviceType } from './defaults.js';
 import { defaultDeviceLayer } from './device-organization.js';
 
 const floors = new Map();
@@ -80,7 +80,7 @@ export function matchesDeviceFilter(item) {
   if (!filter) return true;
   const data=item.object?.userData || item.userData || item;
   if (data.kind==='furniture') {
-    const domain=FURNITURE_DEVICE_DOMAINS[data.type]?.[0];
+    const domain=furnitureDeviceType(data.type);
     return !domain || defaultDeviceLayer(domain)===filter;
   }
   return (data.kind && data.kind!=='device') || (data.layerId || defaultDeviceLayer(data.type))===filter;

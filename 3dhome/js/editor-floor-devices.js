@@ -32,13 +32,13 @@ function updateRow(row, record, name, room, type, selected) {
   const visible = isCanvasItemVisible(record);
   const editable = visible && canEditKind(record.kind);
   const status = !isKindVisible(record.kind) ? '已隐藏' : !visible ? '已筛除' : !editable ? '已冻结' :
-    record.entityId ? (record.haUnavailable ? '离线' : '已绑定') : '未绑定';
+    record.entityId || record.roleEntityIds?.length ? (record.haUnavailable ? '离线' : '已绑定') : '未绑定';
   const properties = row.firstElementChild, locate = row.lastElementChild;
   const meta = [room, type, status].join(' · ');
   setText(properties.querySelector('strong'), name);
   setText(properties.querySelector('small'), meta);
   properties.querySelector('path').setAttribute('d', deviceGlyph(record));
-  properties.title = [name, meta, record.entityId].filter(Boolean).join(' · ');
+  properties.title = [name, meta, ...(record.roleEntityIds ?? [record.entityId])].filter(Boolean).join(' · ');
   properties.setAttribute('aria-label', name + '，' + meta + '，查看属性');
   properties.disabled = !editable;
   locate.disabled = !visible;
@@ -90,11 +90,11 @@ export function createFloorDevices({ select, showProperties, closeLibrary }) {
     const selected = getEditorSelection();
     const keep = new Set();
     for (const record of records) {
-      const type = DEVICE_TYPE_NAMES[record.type] || '设备';
+      const type = record.applianceName || DEVICE_TYPE_NAMES[record.type] || '设备';
       const model = deviceModel(record.modelId)?.groupName;
       const name = record.name || model || type;
       const room = record.room || '未分区';
-      if (query && ![name, room, type, model, record.entityId].some(value => String(value ?? '').toLocaleLowerCase().includes(query))) continue;
+      if (query && ![name, room, type, model, ...(record.roleEntityIds ?? [record.entityId])].some(value => String(value ?? '').toLocaleLowerCase().includes(query))) continue;
       // Furniture uses a synthetic "model:" ID, not the raw scene ID.
       const key = record.kind + ':' + record.id;
       let row = rows.get(key);

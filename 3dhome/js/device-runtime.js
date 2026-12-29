@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { entities } from './scene.js';
-import { FURNITURE_DEVICE_DOMAINS } from './defaults.js';
+import { furnitureDeviceType } from './defaults.js';
+import { kitchenBindingsOf, kitchenDisplayKey, kitchenSpec } from './kitchen-bindings.js';
 import { defaultDeviceLayer } from './device-organization.js';
 import { labelSettings } from './device-presentation.js';
 import { deviceArea } from './areas.js';
@@ -13,10 +14,13 @@ function roomFields(item, zones) {
 /** Adapt smart furniture without making a second saved device record. */
 export function furnitureDeviceRecord(object) {
   const data = object?.userData || object;
-  const type = FURNITURE_DEVICE_DOMAINS[data?.type]?.[0];
+  const type = furnitureDeviceType(data?.type);
   if (!type) return null;
   const position = object.position || object;
+  const kitchen = kitchenSpec(type);
   return { kind: 'furniture', id: `model:${data.id}`, sourceId: data.id, name: data.name, type,
+    ...(kitchen && { roleEntityIds: Object.values(kitchenBindingsOf(data)), applianceName: kitchen.name,
+      displayKey: kitchenDisplayKey(data) }),
     ...roomFields(position, object.userData ? state.zones : []),
     x: position.x, y: position.y || 0, z: position.z, entityId: data.entityId || null,
     label: labelSettings(data.label), modelHidden: !!data.modelHidden, layerId: defaultDeviceLayer(type), object };
