@@ -22,6 +22,7 @@ async function fixture(t) {
     { entity_id: 'sensor.t', state: '23', attributes: { device_class: 'temperature', unit_of_measurement: '°C' } },
     { entity_id: 'sensor.rh', state: '48', attributes: { device_class: 'humidity', unit_of_measurement: '%' } },
     { entity_id: 'switch.plug', state: 'off', attributes: {} },
+    { entity_id: 'fan.purifier', state: 'off', attributes: { percentage_step: 33.333333333333336 } },
   ];
   let connections = 0, update;
   core.on('connection', socket => {
@@ -43,7 +44,7 @@ async function fixture(t) {
         entity.state = value;
         send({ id: msg.id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: id, new_state: entity } } });
       };
-      if (msg.type === 'call_service') update(msg.target.entity_id, msg.service === 'turn_on' ? 'on' : 'off');
+      if (msg.type === 'call_service') update?.(msg.target.entity_id, msg.service === 'turn_on' ? 'on' : 'off');
       send({ id: msg.id, type: 'result', success: true, result });
     });
   });
@@ -78,6 +79,45 @@ test('the HA bridge accepts only authenticated Ingress upgrades and bounded comm
     assert.equal((await read()).success, false);
   }
   assert.deepEqual(app.calls.map(m => m.type), ['auth/current_user']);
+  client.close();
+  await once(client, 'close');
+});
+
+test('fan and switch controls pass the whitelist with their fields intact', async t => {
+  const app = await fixture(t);
+  const client = new WebSocket(app.base.replace('http:', 'ws:') + '/api/ha/websocket');
+  const read = async () => JSON.parse((await once(client, 'message'))[0]);
+  assert.deepEqual(await read(), { type: 'auth_ok' });
+  let id = 0;
+  const call = (domain, service, target, service_data) => {
+    client.send(JSON.stringify({ id: ++id, type: 'call_service', domain, service, target, service_data }));
+    return read();
+  };
+  // Purifier and fresh-air controls: power toggles and fan speed steps.
+  assert.equal((await call('fan', 'turn_on', { entity_id: 'fan.purifier' }, { percentage: 33 })).success, true);
+  assert.equal((await call('fan', 'set_percentage', { entity_id: 'fan.purifier' }, { percentage: 66 })).success, true);
+  assert.equal((await call('fan', 'turn_off', { entity_id: 'fan.purifier' }, {})).success, true);
+  assert.equal((await call('switch', 'turn_on', { entity_id: 'switch.plug' }, {})).success, true);
+  assert.equal((await call('switch', 'turn_off', { entity_id: 'switch.plug' }, {})).success, true);
+  // The forwarded commands keep only the whitelisted shape.
+  assert.deepEqual(app.calls.filter(m => m.type === 'call_service').map(m => [m.domain, m.service, m.target, m.service_data]), [
+    ['fan', 'turn_on', { entity_id: 'fan.purifier' }, { percentage: 33 }],
+    ['fan', 'set_percentage', { entity_id: 'fan.purifier' }, { percentage: 66 }],
+    ['fan', 'turn_off', { entity_id: 'fan.purifier' }, {}],
+    ['switch', 'turn_on', { entity_id: 'switch.plug' }, {}],
+    ['switch', 'turn_off', { entity_id: 'switch.plug' }, {}],
+  ]);
+  // Injection attempts stay inside the deny-by-default bridge.
+  for (const rejected of [
+    ['fan', 'set_percentage', { entity_id: 'fan.purifier' }, { percentage: 50, entity_id: 'all' }],
+    ['fan', 'set_percentage', { entity_id: 'fan.purifier' }, { speed: 5 }],
+    ['switch', 'turn_on', { entity_id: 'fan.purifier' }, {}],
+    ['fan', 'turn_on', { entity_id: 'fan.purifier', area_id: 'living' }, { percentage: 10 }],
+    ['fan', 'turn_on', { entity_id: 'light.a' }, {}],
+  ]) {
+    assert.equal((await call(...rejected)).success, false, JSON.stringify(rejected));
+  }
+  assert.equal(app.calls.filter(m => m.type === 'call_service').length, 5, 'rejected calls never reach Core');
   client.close();
   await once(client, 'close');
 });
