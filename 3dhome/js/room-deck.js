@@ -348,7 +348,7 @@ export function initRoomDeck(hooks, schedule) {
 
   function paintDevices(devices, environments) {
     const next = JSON.stringify([state.activeFloorId, state.currentMode,
-      devices.map(d => [d.id, d.areaId, d.room, d.type, d.name, d.modelId]),
+      devices.map(d => [d.id, d.areaId, d.room, d.type, d.name, d.modelId, d.sensorIcon]),
       [...environments].map(([id, { name, entries }]) => [id, name, entries.map(entry => entry.key)])]);
     if (signature !== next) {
       cancelPress();

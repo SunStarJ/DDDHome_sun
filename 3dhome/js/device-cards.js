@@ -6,7 +6,7 @@ import { extraService } from './device-capabilities.js';
 import { state } from './state.js';
 import { toast } from './utils.js';
 import { climateActivity, deviceModel, HVAC_MODE_NAMES, isFloorHeater } from './device-presentation.js';
-import { metricSpecFor, formatMetricNumber } from './metric-device.js';
+import { metricBindingsOf, metricSpecFor, formatMetricNumber } from './metric-device.js';
 
 const byId = id => document.getElementById(id);
 
@@ -245,14 +245,23 @@ async function submitCard(panel, dev, client, key, value) {
 }
 
 const emptyAttributes = {};
+const haOnline = ha => ha.ready && ha.status === 'connected';
 
 /** Resolve a runtime entity_picture against the connected HA origin. */
 export function cameraPictureUrl(entity, ha) {
   const picture = entity?.attributes?.entity_picture;
-  if (typeof picture !== 'string' || !/^(https?:\/\/|\/)/i.test(picture)) return null;
+  if (typeof picture !== 'string') return null;
   try {
-    const base = /^https?:\/\//i.test(String(ha?.url || '')) ? ha.url : document.baseURI;
-    return new URL(picture, base).href;
+    if (/^https?:\/\//i.test(picture)) return new URL(picture).href;
+    if (!/^\/(?![\\/])/.test(picture)) return null;
+    // Accept the same host:port and ws(s):// forms as the HA connection.
+    const address = String(ha?.url || '').trim() || document.baseURI;
+    const base = new URL(address.includes('://') ? address : 'http://' + address);
+    if (base.protocol === 'ws:') base.protocol = 'http:';
+    if (base.protocol === 'wss:') base.protocol = 'https:';
+    if (!['http:', 'https:'].includes(base.protocol)) return null;
+    const url = new URL(picture, base.origin);
+    return url.origin === base.origin ? url.href : null;
   } catch {
     return null;
   }
@@ -274,24 +283,27 @@ function renderCameraCard(layout, dev, entity, ha) {
   const img = feed.querySelector('img');
   const placeholder = feed.querySelector('.card-camera-placeholder');
   const caption = feed.querySelector('figcaption');
-  const unavailable = !entity || ['unavailable', 'unknown', 'none'].includes(entity.state);
+  const doorbell = isDoorbell(dev, entity?.attributes);
+  const unavailable = !haOnline(ha) || !entity || ['unavailable', 'unknown', 'none'].includes(entity.state);
   const source = unavailable ? null : cameraPictureUrl(entity, ha);
   const showPlaceholder = text => {
+    img.onerror = null;
+    img.removeAttribute('src');
     img.hidden = true;
     placeholder.hidden = false;
     placeholder.querySelector('span').textContent = text;
     placeholder.setAttribute('aria-label', text);
   };
-  img.onerror = () => showPlaceholder('快照加载失败');
   if (!source) {
-    showPlaceholder(!dev.entityId ? '未绑定摄像头' : unavailable ? '摄像头不可用' : isDoorbell(dev) ? '门铃暂无快照' : '摄像头暂无快照');
-  } else if (img.dataset.src !== source) {
-    img.dataset.src = source;
+    showPlaceholder(!dev.entityId ? '未绑定摄像头' : unavailable ? '摄像头不可用' : doorbell ? '门铃暂无快照' : '摄像头暂无快照');
+  } else if (img.getAttribute('src') !== source) {
+    img.onerror = () => showPlaceholder('快照加载失败');
     img.hidden = false;
     placeholder.hidden = true;
     img.src = source;
   }
-  caption.textContent = `${isDoorbell(dev) ? '可视门铃' : '摄像头'} · ${cameraStateLabel(entity?.state ?? dev.stateText)}`;
+  const status = !dev.entityId ? '未绑定' : unavailable ? '离线' : cameraStateLabel(entity.state);
+  caption.textContent = `${doorbell ? '可视门铃' : '摄像头'} · ${status}`;
 }
 
 
@@ -505,21 +517,9 @@ function buildGasHistory(records) {
   return wrap;
 }
 
-// Optional switch roles (filter wash, heating) toggle through the standard
-// switch service; no invented PTZ or capability calls.
-async function toggleMetricSwitch(client, dev, entityId, turnOn) {
-  if (state.editMode || state.suppressHaWrite || state.showAllFloors || !entityId) return false;
-  if (!client?.isCurrent || !client.isCurrent()) return false;
-  const entity = client.ha.getState(entityId);
-  if (!entity || ['unavailable', 'unknown'].includes(entity.state)) return false;
-  try {
-    await client.ha.callService('switch', turnOn ? 'turn_on' : 'turn_off', {}, { entity_id: entityId });
-    return true;
-  } catch (error) {
-    toast('HA 控制失败：' + (error.message || error), 'warn');
-    return false;
-  }
-}
+// A state event can rebuild the whole card while a service call is pending.
+// Serialize by physical switch, independent of the purifier's power binding.
+const pendingMetricSwitches = new Map();
 
 function buildMetricControl(control, reading, dev, client) {
   const row = document.createElement('div');
@@ -527,30 +527,57 @@ function buildMetricControl(control, reading, dev, client) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.metricControl = control.key;
-  const on = reading.entity?.state === 'on';
-  button.textContent = on ? control.onLabel : control.label;
-  button.disabled = reading.status !== 'ok';
-  button.setAttribute('aria-label', control.label + (on ? '，点击停止' : '，点击开始'));
-  button.addEventListener('click', async () => {
-    if (button.disabled) return;
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    await toggleMetricSwitch(client, dev, reading.entityId, !on);
-    button.removeAttribute('aria-busy');
+  const { entityId } = reading;
+  function liveState() {
+    if (state.editMode || state.showAllFloors || state.suppressHaWrite || !haOnline(client.ha) ||
+        !(client.isCurrentSelection?.() ?? client.isCurrent?.())) return null;
+    const device = state.devices.find(item => item.id === dev.id);
+    if (!entityId?.startsWith('switch.') || metricBindingsOf(device)[control.key] !== entityId) return null;
+    const entity = client.ha.getState(entityId);
+    if (entity?.entity_id !== entityId || !['on', 'off'].includes(entity.state)) return null;
+    return entity.state;
+  }
+  let displayed;
+  function sync() {
+    displayed = liveState();
+    const pending = pendingMetricSwitches.get(entityId);
+    const on = displayed === 'on';
+    button.textContent = on ? control.onLabel : control.label;
+    button.disabled = !displayed || !!pending;
+    button.setAttribute('aria-label', control.label + (on ? '，点击停止' : '，点击开始'));
+    if (pending) {
+      button.setAttribute('aria-busy', 'true');
+      pending.then(() => { if (button.isConnected) sync(); });
+    } else button.removeAttribute('aria-busy');
+  }
+  sync();
+  button.addEventListener('click', () => {
+    if (button.disabled || pendingMetricSwitches.has(entityId)) return;
+    const expected = displayed;
+    if (!expected || !button.closest('#device-card-dialog[open]') || liveState() !== expected) return sync();
+    const pending = Promise.resolve().then(async () => {
+      if (!button.closest('#device-card-dialog[open]') || liveState() !== expected) return;
+      try {
+        await client.ha.callService('switch', expected === 'on' ? 'turn_off' : 'turn_on', {}, { entity_id: entityId });
+      } catch (error) {
+        if (liveState()) toast('HA 控制失败：' + (error?.message || error), 'warn');
+      }
+    }).finally(() => pendingMetricSwitches.delete(entityId));
+    pendingMetricSwitches.set(entityId, pending);
+    sync();
   });
   row.append(button);
   return row;
 }
 
 function renderMetricCard(layout, dev, view, client) {
-  layout.querySelector('.card-camera-feed')?.remove();
   const hero = layout.querySelector('.device-card-visual');
   const readouts = layout.querySelector('.card-readouts');
   const body = layout.querySelector('.card-metric-body');
   byId('sensor-row').style.display = 'none';
   readouts.replaceChildren();
   body.replaceChildren();
-  if (!view) {
+  if (!view || (view.boundCount && !haOnline(client.ha))) {
     body.hidden = true;
     hero.querySelector('.card-meter-grade')?.remove();
     return;
@@ -634,8 +661,18 @@ export function renderDeviceCard(panel, dev, caps, enabled, client) {
   const attrs = entity?.attributes || emptyAttributes;
   const hero = find('.device-card-visual');
   const kind = variant(dev, caps);
+  const spec = metricSpecFor(dev);
+  // A live reading or an independent control can outlive the primary entity.
+  // "enabled" still only authorizes the classic controls (power, fan speed…).
+  const meter = spec && !spec.auxiliary && dev.metricView;
+  const bound = meter ? meter.boundCount > 0 : !!dev.entityId;
+  const available = meter
+    ? haOnline(client.ha) && Object.values(meter.readings).some(r => r.entity && r.status !== 'offline')
+    : enabled;
   const details = find('.card-extra');
   if (panel.dataset.cardId !== dev.id || panel.dataset.cardKind !== kind || panel.dataset.cardEntity !== (dev.entityId || '')) {
+    find('.card-camera-feed')?.remove();
+    find('.card-meter-grade')?.remove();
     panel.dataset.cardId = dev.id;
     panel.dataset.cardEntity = dev.entityId || '';
     panel.dataset.cardKind = kind;
@@ -650,7 +687,7 @@ export function renderDeviceCard(panel, dev, caps, enabled, client) {
   const blind = kind === 'cover' && (dev.deviceClass === 'blind' || caps.tiltPosition || caps.tiltOpen || /百叶/.test(dev.name));
   panel.toggleAttribute('data-blind', blind);
   panel.toggleAttribute('data-heating', heating);
-  panel.style.setProperty('--card-accent', !enabled ? '#92a7c2' : heating ? '#ffb97a' : 'var(--mint)');
+  panel.style.setProperty('--card-accent', !available ? '#92a7c2' : heating ? '#ffb97a' : 'var(--mint)');
   panel.style.setProperty('--lamp-glow', dev.on ? '1' : '0');
   const opening = caps.position || Number.isFinite(attrs.current_position) ? level / 100 : Number(!!dev.on);
   panel.style.setProperty('--opening', opening);
@@ -658,22 +695,24 @@ export function renderDeviceCard(panel, dev, caps, enabled, client) {
   panel.style.setProperty('--fan-period', (3 - level * .025) + 's');
   panel.style.setProperty('--fan-spin', attrs.direction === 'reverse' ? 'reverse' : 'normal');
   panel.dataset.energized = String(!!action && enabled);
-  panel.dataset.available = String(enabled);
-  panel.dataset.connection = !dev.entityId ? 'local' : enabled ? 'online' : 'offline';
+  panel.dataset.available = String(available);
+  panel.dataset.connection = !bound ? 'local' : available ? 'online' : 'offline';
+  if (meter) setText(byId('device-availability'), !bound ? '未绑定' : available ? '已连接' : '离线');
 
-  const [value, caption] = description(dev, caps, kind);
+  const [value, caption] = description(dev, caps, kind, attrs);
   const title = kind === 'rollerBlind' ? '卷帘控制' : blind ? '百叶控制' : kind === 'thermostat' ? (isFloorHeater(dev, caps.hvacModes) ? '地暖温控' : '温度调节')
-    : kind === 'camera' && isDoorbell(dev) ? '可视门铃'
+    : kind === 'camera' && isDoorbell(dev, attrs) ? '可视门铃'
     : dev.entityId?.startsWith('script.') ? '脚本控制' : titles[kind] || titles[dev.type];
   setText(find('.card-heading h3'), title);
   const status = find('.card-state');
   const moving = dev.type === 'cover' && ({ opening: '打开中', closing: '关闭中' })[entity?.state];
   status.hidden = caps.readOnly || dev.type === 'scene';
-  setText(status, !enabled ? '不可用' : moving || (dev.type === 'cover' ? (dev.on ? '已打开' : '已关闭') : dev.on ? '已开启' : '已关闭'));
+  const unavailable = meter && caps.power ? '电源离线' : '不可用';
+  setText(status, !enabled ? unavailable : moving || (dev.type === 'cover' ? (dev.on ? '已打开' : '已关闭') : dev.on ? '已开启' : '已关闭'));
   hero.hidden = (dev.type === 'light' && (caps.brightness || caps.kelvin)) ||
     (dev.type === 'climate' && (caps.temperature || caps.temperatureRange));
-  setText(find('.card-metric strong'), enabled ? String(value) : dev.entityId ? '离线' : '未绑定');
-  setText(find('.card-metric span'), enabled ? caption : dev.entityId ? '当前设备不可用' : '请在编辑模式中绑定设备');
+  setText(find('.card-metric strong'), available ? String(value) : bound ? '离线' : '未绑定');
+  setText(find('.card-metric span'), available ? caption : bound ? '当前设备不可用' : '请在编辑模式中绑定设备');
   if (caps.readOnly) {
     setText(byId('sensor-row').firstElementChild, enabled ? caption : '上次读数');
     if (dev.type === 'binary_sensor') setText(byId('sensor-value'), value);
@@ -690,18 +729,12 @@ export function renderDeviceCard(panel, dev, caps, enabled, client) {
   renderCardFields(panel, dev, caps, attrs, enabled, submit);
   // Only strip residue from other device kinds; renderCardFields and build()
   // own the rails, readouts and extra fields for everything else.
-  if (metricSpecFor(dev)) renderMetricCard(layout, dev, dev.metricView, client);
-  else if (dev.type === 'camera') {
-    const metricBody = layout.querySelector('.card-metric-body');
+  if (spec) renderMetricCard(layout, dev, dev.metricView, client);
+  else {
+    const metricBody = find('.card-metric-body');
     metricBody.hidden = true;
     metricBody.replaceChildren();
-    renderCameraCard(layout, dev, entity, client.ha);
-  } else {
-    const metricBody = layout.querySelector('.card-metric-body');
-    metricBody.hidden = true;
-    metricBody.replaceChildren();
-    layout.querySelector('.card-camera-feed')?.remove();
-    layout.querySelector('.card-meter-grade')?.remove();
+    if (dev.type === 'camera') renderCameraCard(layout, dev, entity, client.ha);
   }
   details.hidden = lightDetails.hidden && !find('.card-extra-fields').childElementCount;
 }

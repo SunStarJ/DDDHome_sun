@@ -4,8 +4,6 @@ import test from 'node:test';
 import { chromium } from 'playwright';
 import { testApplication } from './server-test-helpers.mjs';
 
-const currentMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
-
 // Fixture entities mirror the shapes real integrations publish. No tokens.
 const states = new Map([
   ['sensor.state_grid_5100999389168_balance', { state: '460.71', attributes: { unit_of_measurement: 'CNY', friendly_name: '电费余额' } }],
@@ -17,7 +15,7 @@ const states = new Map([
     unit_of_measurement: 'CNY', friendly_name: '燃气费', arrears_amount: 0,
     records: [
       { month: '2026-11', usage: 24.5, usage_unit: 'm³', amount: 76.13, status: 'paid' },
-      { month: currentMonth, usage: 18, usage_unit: 'm³', amount: 55.9, status: 'unpaid' },
+      { month: '2026-12', usage: 18, usage_unit: 'm³', amount: 55.9, status: 'unpaid' },
     ],
     summary: { total_amount: 793.06, total_count: 24, unpaid_amount: 55.9, unpaid_count: 1 },
     tier_pricing: [{ name: '一档', range: '0-500 m³', price: 2.98 }],
@@ -31,7 +29,7 @@ const states = new Map([
   ['sensor.cgllc_cgs2_5e74_noise_decibel', { state: '36', attributes: { unit_of_measurement: 'dB' } }],
   ['sensor.cgllc_cgs2_5e74_battery_level', { state: '100', attributes: { device_class: 'battery', unit_of_measurement: '%' } }],
   ['sensor.lumi_cn_708446634_mcn02_gas_concentration_p_2_2', { state: '2', attributes: { unit_of_measurement: '%LEL', friendly_name: '厨房天然气传感器' } }],
-  ['sensor.gas_work_status', { state: 'normal', attributes: { friendly_name: '燃气报警器状态' } }],
+  ['binary_sensor.gas_alarm', { state: 'off', attributes: { device_class: 'gas', friendly_name: '燃气报警器状态' } }],
   ['binary_sensor.lumi_cn_blt_3_1hu5ovdrock00_bmcn01_submersion_state_p_2_1', { state: 'off', attributes: { device_class: 'moisture', friendly_name: '水浸传感器' } }],
   ['sensor.miaomiaoce_t9_temperature', { state: '19.8', attributes: { unit_of_measurement: '°C' } }],
   ['sensor.miaomiaoce_t9_humidity', { state: '39', attributes: { unit_of_measurement: '%' } }],
@@ -83,7 +81,7 @@ const devices = [
     entityId: 'sensor.cgllc_cgs2_5e74_co2_density' },
   { id: 'gassafe', name: '燃气安全', type: 'sensor', modelId: 'gas-safety-sensor-white', x: -3, z: 1,
     metricBindings: {
-      concentration: 'sensor.lumi_cn_708446634_mcn02_gas_concentration_p_2_2', status: 'sensor.gas_work_status',
+      concentration: 'sensor.lumi_cn_708446634_mcn02_gas_concentration_p_2_2', status: 'binary_sensor.gas_alarm',
     },
     entityId: 'sensor.lumi_cn_708446634_mcn02_gas_concentration_p_2_2' },
   { id: 'leak', name: '水浸传感器', type: 'binary_sensor', modelId: 'water-leak-sensor-white', x: 0, z: 1,
@@ -147,6 +145,8 @@ test('metric and camera models render cards, labels and persist through export',
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   t.after(() => page.close());
+  // Resolve the sample bill in the same month regardless of the host or browser time zone.
+  await page.clock.setFixedTime('2026-12-15T12:00:00Z');
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.routeWebSocket(/.*/, ws => ws.close());
@@ -258,8 +258,19 @@ test('metric and camera models render cards, labels and persist through export',
 
   await openCard('gassafe');
   assert.equal(await control.locator('.card-meter-grade').innerText(), '燃气安全 正常');
-  assert.ok(await control.locator('.card-metric-tile[data-metric-key="status"]').isVisible());
-  assert.match(await control.locator('.card-metric-tile[data-metric-key="status"]').innerText(), /正常/);
+  const gasStatus = control.locator('.card-metric-tile[data-metric-key="status"]');
+  assert.ok(await gasStatus.isVisible());
+  assert.match(await gasStatus.innerText(), /未报警/);
+  const gasLevel = 'sensor.lumi_cn_708446634_mcn02_gas_concentration_p_2_2';
+  await publishEntity(gasLevel, '0', states.get(gasLevel).attributes);
+  await publishEntity('binary_sensor.gas_alarm', 'on', { device_class: 'gas' });
+  assert.equal(await control.locator('.card-meter-grade').innerText(), '燃气安全 警报');
+  assert.match(await gasStatus.innerText(), /警报/);
+  assert.match(await labelOf('gassafe'), /0 %LEL · 警报/);
+  await publishEntity('binary_sensor.gas_alarm', 'off', { device_class: 'gas' });
+  await publishEntity(gasLevel, '0', { unit_of_measurement: 'unknown' });
+  assert.equal(await control.locator('.card-meter-grade').innerText(), '燃气安全 未知');
+  await publishEntity(gasLevel, '2', states.get(gasLevel).attributes);
 
   await openCard('leak');
   assert.equal(await control.locator('.card-metric strong').innerText(), '未检测到水');

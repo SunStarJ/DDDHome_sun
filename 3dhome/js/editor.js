@@ -2100,8 +2100,14 @@ export function duplicateSelected({ shareBinding = false } = {}) {
   if (state.selectedDeviceId && canEditKind('device')) {
     const source = state.devices.find(item => item.id === state.selectedDeviceId);
     if (!source) return;
-    const copy = structuredClone(source);
-    copy.id = nextId('dev'); copy.entityId = shareBinding ? source.entityId : null; copy.collectionId = null;
+    const { metricView: _runtime, ...device } = source;
+    const copy = structuredClone(device);
+    copy.id = nextId('dev'); copy.collectionId = null;
+    if (!shareBinding) {
+      copy.entityId = null;
+      delete copy.metricBindings;
+      delete copy.haUnavailable;
+    }
     copy.name = `${source.name} 副本`; copy.nameLocked = true; copy.x += .5; copy.z += .5;
     copy.roomAuto = true;
     assignDeviceArea(copy, state.zones);

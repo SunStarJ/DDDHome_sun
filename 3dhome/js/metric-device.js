@@ -155,11 +155,14 @@ export const isMetricDevice = device => !!metricSpecFor(device);
 export function metricBindingsOf(device) {
   const spec = metricSpecFor(device), source = device?.metricBindings;
   if (!spec || !source || typeof source !== 'object' || Array.isArray(source)) return {};
-  const known = new Set(spec.roles.map(role => role.key));
   const bindings = {};
-  for (const [role, entityId] of Object.entries(source)) {
-    if (!known.has(role) || typeof entityId !== 'string' || !entityId.trim()) continue;
-    bindings[role] = entityId.trim();
+  for (const role of spec.roles) {
+    const entityId = source[role.key];
+    if (typeof entityId !== 'string') continue;
+    const id = entityId.trim();
+    const domain = id.slice(0, id.indexOf('.'));
+    if (!id.includes('.') || !(role.domains || ['sensor']).includes(domain)) continue;
+    bindings[role.key] = id;
   }
   return bindings;
 }
@@ -168,12 +171,25 @@ export function metricBoundEntities(device) {
   return Object.values(metricBindingsOf(device));
 }
 
+/** Display/connection only. An independent reading or switch is not a power target. */
+export function hasHaBinding(device) {
+  if (device?.entityId) return true;
+  if (!device?.metricBindings) return false;
+  const spec = metricSpecFor(device);
+  // Auxiliary filter sensors don't change a local fan's own connection state.
+  if (!spec || spec.auxiliary) return false;
+  return device.metricView?.spec === spec ? device.metricView.boundCount > 0 : metricBoundEntities(device).length > 0;
+}
+
 /** The primary binding doubles as the device's classic single entity id. */
 export function primaryEntityId(device) {
   const spec = metricSpecFor(device);
   if (!spec || spec.auxiliary) return device?.entityId || null;
   const bindings = metricBindingsOf(device);
   for (const key of spec.binding || spec.primary) if (bindings[key]) return bindings[key];
+  // Explicit control roles are exclusive. A wash/heating switch or a TDS
+  // reading must never become the target of a generic or batch power action.
+  if (spec.binding) return null;
   return spec.roles.map(role => bindings[role.key]).find(Boolean) || null;
 }
 
@@ -204,8 +220,8 @@ const currencyText = value => {
 
 // Some roles (a gas detector's work-state entity) carry words, not numbers.
 const ROLE_STATE_LABELS = {
-  status: { normal: '正常', on: '正常', ok: '正常', alarm: '警报', alert: '警报', warning: '注意',
-    fault: '故障', problem: '异常', off: '关闭', idle: '待机', online: '在线' },
+  status: { normal: '正常', on: '开启', ok: '正常', alarm: '警报', alert: '警报', warning: '注意',
+    fault: '故障', error: '故障', problem: '异常', off: '关闭', idle: '待机', online: '在线' },
   alarm: { on: '报警', off: '正常', '1': '报警', open: '报警' },
   outWater: { on: '出水中', off: '未出水' },
   hotWater: { on: '出热水', off: '未出热水' },
@@ -213,7 +229,31 @@ const ROLE_STATE_LABELS = {
   wash: { on: '冲洗中', off: '停止' },
   heating: { on: '加热中', off: '停止' },
 };
-const stateLabel = (role, state) => ROLE_STATE_LABELS[role.key]?.[String(state).toLowerCase()] || String(state);
+function stateLabel(role, reading) {
+  const state = String(reading.entity.state).trim();
+  const key = state.toLowerCase();
+  // A gas detector asserts its alarm with "on"; it isn't a power switch.
+  if (role.key === 'status' && reading.entityId.startsWith('binary_sensor.') && (key === 'on' || key === 'off')) {
+    const kind = reading.entity.attributes?.device_class;
+    if (kind === 'gas') return key === 'on' ? '警报' : '未报警';
+    if (kind === 'problem') return key === 'on' ? '故障' : '无故障';
+    return key === 'on' ? '已触发' : '未触发';
+  }
+  return ROLE_STATE_LABELS[role.key]?.[key] || state;
+}
+
+const normalizedUnit = unit => String(unit ?? '').normalize('NFKC').replace(/\s/g, '').toLowerCase();
+
+// Preserve legacy sensors with no unit, but never apply a ppm, particulate or
+// percentage scale to an explicitly different physical quantity.
+function matchesReadingUnit(role, unit) {
+  const key = normalizedUnit(unit);
+  if (!key) return true;
+  if (role.key === 'co2') return key === 'ppm';
+  if (role.key === 'pm25' || role.key === 'pm10') return /^[μu]g\/m\^?3$/.test(key);
+  if (role.slot === 'filter' || role.key === 'humidity') return key === '%';
+  return true;
+}
 
 function entityReading(getState, entityId) {
   if (!entityId) return { status: 'unbound' };
@@ -233,11 +273,12 @@ function roleReading(spec, bindings, getState, key) {
   if (!role) return reading;
   if (role.raw) {
     if (reading.status !== 'offline' && reading.status !== 'missing' && reading.status !== 'unbound') {
-      return { ...reading, status: 'ok', role, value: null, text: stateLabel(role, reading.entity?.state ?? reading.raw) };
+      return { ...reading, status: 'ok', role, value: null, text: stateLabel(role, reading) };
     }
     return { ...reading, role };
   }
   if (reading.status === 'ok') {
+    if (!matchesReadingUnit(role, reading.unit)) return { ...reading, role, status: 'unitMismatch', value: null };
     const unit = role.format === 'currency' ? '元' : reading.unit || role.unit || '';
     return { ...reading, role, unit,
       text: role.format === 'currency' ? currencyText(reading.value)
@@ -246,7 +287,7 @@ function roleReading(spec, bindings, getState, key) {
   return { ...reading, role };
 }
 
-const roleStatusText = { unbound: '未绑定', missing: '未连接', offline: '离线', unreadable: '无读数' };
+const roleStatusText = { unbound: '未绑定', missing: '未连接', offline: '离线', unreadable: '无读数', unitMismatch: '单位不符' };
 
 // ---------------------------------------------------------------------------
 // Air quality grading — thresholds gathered here so they stay adjustable.
@@ -355,23 +396,30 @@ export function parseGasEntity(entity, today = new Date()) {
 
 /** Domestic gas alarms trip at a fraction of LEL; thresholds stay editable here. */
 export const GAS_SAFETY_THRESHOLDS = Object.freeze({
-  lel: { caution: 4, alarm: 8 }, ppm: { caution: 500, alarm: 1000 }, default: { caution: 25, alarm: 50 },
+  lel: { caution: 4, alarm: 8 }, ppm: { caution: 500, alarm: 1000 },
 });
 export const GAS_SAFETY_GRADE_LABELS = Object.freeze({ normal: '正常', caution: '注意', alarm: '警报', unknown: '未知' });
-const GAS_ALARM_STATE = /alarm|alert|leak|gas.*(detect|trigger)|警报|泄漏/i;
+const GAS_ALARM_STATE = /^(?:(?:gas[ _-]?)?(?:alarm(?:ed)?|alert|leak(?:age)?(?:[ _-]?detected)?|detected|triggered)|(?:燃气|天然气)?(?:报警|警报|泄漏|泄露))[!！]*$/i;
+const GAS_READY_STATE = /^(?:normal|ok|online|正常|在线|无故障|未报警)$/i;
+const gasGrade = (id, basis = '') => ({ id, label: GAS_SAFETY_GRADE_LABELS[id], basis });
 
 /** Grade from the concentration reading and/or the raw work-state entity. */
 export function gasSafetyGrade(concentration, statusText) {
-  const state = typeof statusText === 'string' ? statusText : '';
-  if (state && GAS_ALARM_STATE.test(state)) return { id: 'alarm', label: GAS_SAFETY_GRADE_LABELS.alarm, basis: '工作状态报警' };
+  const state = typeof statusText === 'string' ? statusText.trim() : '';
+  if (GAS_ALARM_STATE.test(state)) return gasGrade('alarm', '工作状态报警');
   const value = numberOrNone(concentration?.value);
-  if (value == null) return { id: 'unknown', label: GAS_SAFETY_GRADE_LABELS.unknown, basis: '' };
-  const unit = String(concentration?.unit || '').toLowerCase();
-  const thresholds = unit.includes('lel') ? GAS_SAFETY_THRESHOLDS.lel
-    : unit === 'ppm' ? GAS_SAFETY_THRESHOLDS.ppm : GAS_SAFETY_THRESHOLDS.default;
-  const grade = value >= thresholds.alarm ? 'alarm' : value >= thresholds.caution ? 'caution' : 'normal';
-  return { id: grade, label: GAS_SAFETY_GRADE_LABELS[grade],
-    basis: `${formatMetricNumber(value)}${concentration.unit ? ' ' + concentration.unit : ''}` };
+  const unit = normalizedUnit(concentration?.unit);
+  const thresholds = unit === '%lel' || unit === 'lel%' ? GAS_SAFETY_THRESHOLDS.lel
+    : unit === 'ppm' ? GAS_SAFETY_THRESHOLDS.ppm : null;
+  const valid = thresholds && value != null && value >= 0;
+  const basis = valid ? `${formatMetricNumber(value)} ${concentration.unit}` : '';
+  // Alarms from either source win. Only give an all-clear with a valid unit
+  // and a healthy status (if one was bound).
+  if (valid && value >= thresholds.alarm) return gasGrade('alarm', basis);
+  if (/^(?:warning|注意|预警)$/i.test(state)) return gasGrade('caution', '工作状态预警');
+  if (!valid) return gasGrade('unknown');
+  if (value >= thresholds.caution) return gasGrade('caution', basis);
+  return state && !GAS_READY_STATE.test(state) ? gasGrade('unknown') : gasGrade('normal', basis);
 }
 
 /** Filter wear drives the purifier's status; thresholds stay editable here. */
@@ -644,7 +692,8 @@ export function computeMetricView(device, getState) {
   else {
     view = rolesView(spec, bindings, getState);
     if (spec.graded === 'gas') {
-      view.grade = gasSafetyGrade(view.readings.concentration, view.readings.status?.text);
+      const { concentration, status } = view.readings;
+      view.grade = gasSafetyGrade(concentration, status.status === 'unbound' ? null : status.text ?? roleStatusText[status.status]);
     } else if (spec.graded === 'water') {
       view.grade = waterPurifierGrade(view.readings);
     }
@@ -665,13 +714,19 @@ export function computeMetricView(device, getState) {
  */
 export function refreshMetricDevice(device, getState) {
   const spec = metricSpecFor(device);
-  if (!spec) return false;
+  if (!spec) {
+    if (device?.metricView) delete device.metricView;
+    return false;
+  }
   const view = computeMetricView(device, getState);
   device.metricView = view;
   if (spec.auxiliary) return true;
   // Only judge availability from entities HA actually knows; a disconnected
   // cache keeps the last persisted reading like any other sensor.
-  if (view.knownCount || !device.entityId) device.haUnavailable = view.boundCount > 0 && !view.ok;
+  if (view.knownCount || !device.entityId) {
+    const liveControl = spec.binding && Object.values(view.readings).some(r => r.role?.control && r.status === 'ok');
+    device.haUnavailable = view.boundCount > 0 && !view.ok && !liveControl;
+  }
   device.stateText = view.ok ? (view.primary.value ?? view.primary.text) : '';
   device.unit = view.ok ? (view.primary.currency ? '元' : view.primary.unit || '') : '';
   return true;
@@ -688,8 +743,20 @@ export function refreshMetricDevices(devices, getState) {
 /** Label face text: primary reading, plus the grade for air quality. */
 export function metricLabelValue(device) {
   const view = device?.metricView;
-  if (!view?.spec || view.spec.auxiliary) return null;
+  if (!view?.spec || view.spec.auxiliary || view.spec.id !== metricSpecFor(device)?.id) return null;
+  const name = device.name || view.spec.shortTitle;
+  let on = true;
+  if (view.spec.binding) {
+    if (view.readings.power.status === 'ok') on = !!device.on;
+    else {
+      // No live power switch: show the actual independent operation, never a
+      // simulated main power state or an old value from an unbound switch.
+      const active = Object.values(view.readings).find(r => r.role?.raw && r.status === 'ok' && r.entity.state === 'on');
+      on = !!active;
+      if (!view.ok && view.boundCount && !device.haUnavailable) return { name, value: active?.text || '待机', on };
+    }
+  }
   if (!view.ok) return null;
   const grade = view.grade && view.grade.id !== 'unknown' ? ` · ${view.grade.label}` : '';
-  return { name: device.name || view.spec.shortTitle, value: view.primary.text + grade, on: true };
+  return { name, value: view.primary.text + grade, on };
 }

@@ -6,13 +6,13 @@ import { createLabelFields } from './device-label-fields.js';
 import { syncEditorField, commitEditorField, showFieldError } from './editor-drafts.js';
 import { canEditKind } from './canvas-layers.js';
 import { WALL_H } from './constants.js';
-import { metricBindingsOf, metricSpecFor } from './metric-device.js';
+import { metricBindingsOf, metricSpecFor, primaryEntityId } from './metric-device.js';
 import { initSensorIconPanel, syncSensorIconPanel } from './sensor-icon-panel.js';
 
 const current = () => state.devices.find(device => device.id === state.selectedDeviceId);
 const enabled = () => canEditKind('device') && !!current();
 let labels, fields, model, rotationField;
-export function initDeviceInspector(advanced) {
+export function initDeviceInspector(advanced, onModelChange) {
   fields = document.createElement('div'); fields.className = 'device-presentation-fields device-config-only';
   fields.innerHTML = `<div class="device-layer-notice" hidden>无法编辑此设备，请在顶部「图层」检查显示、锁定和冻结状态。</div>
     <div class="field"><label for="device-model">模型</label><select id="device-model"></select></div>
@@ -40,15 +40,27 @@ export function initDeviceInspector(advanced) {
       showFieldError(model, '该模型超出本层高度范围，请先调整安装高度或缩放'); return;
     }
     transactDeviceOrganization('更换设备模型', () => {
+      const previousSpec = metricSpecFor(device);
       device.modelId = next.modelId;
       device.y = y;
       // Role bindings belong to one meter family; drop stale roles instead of
       // carrying an electricity map onto a gas meter.
-      const nextSpec = metricSpecFor(next);
-      device.metricBindings = nextSpec ? metricBindingsOf({ ...device, modelId: next.modelId }) : undefined;
-      if (!nextSpec) delete device.metricBindings;
+      const nextSpec = metricSpecFor(device);
+      if (previousSpec !== nextSpec) {
+        delete device.metricView;
+        if (nextSpec) device.metricBindings = metricBindingsOf(device);
+        else delete device.metricBindings;
+        // A different family must not inherit hidden control targets.
+        // Auxiliary fan models still share their ordinary fan binding.
+        if ((previousSpec && !previousSpec.auxiliary) || (nextSpec && !nextSpec.auxiliary)) {
+          device.entityId = nextSpec ? primaryEntityId(device) : null;
+          Object.assign(device, { on: false, stateText: '', unit: '', haUnavailable: false });
+          delete device.deviceClass;
+        }
+      }
     });
-    commitEditorField(model); syncDeviceInspector();
+    commitEditorField(model);
+    onModelChange(device);
   });
   $('device-rotation').addEventListener('change', event => {
     if (!enabled()) return;

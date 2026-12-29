@@ -114,12 +114,13 @@ function syncDeviceVisual(dev) {
   if (state.editMode || !dev || $('control-panel').classList.contains('hidden')) return;
   const { entityId } = dev;
   const entity = ha.getState(entityId);
+  const isCurrentSelection = () => state.selectedDeviceId === dev.id && state.devices.includes(dev)
+    && dev.entityId === entityId && !$('control-panel').classList.contains('hidden');
   renderDeviceCard($('control-panel'), {
     ...dev, deviceClass: entity?.attributes?.device_class || dev.deviceClass,
     hvacAction: entity?.attributes?.hvac_action,
   }, deviceCapabilities(dev, entity), canControl(dev), {
-    ha, isCurrent: () => state.selectedDeviceId === dev.id && state.devices.includes(dev)
-      && dev.entityId === entityId && canControl(dev),
+    ha, isCurrentSelection, isCurrent: () => isCurrentSelection() && canControl(dev),
   });
 }
 
@@ -690,7 +691,10 @@ export function initDevicesPanel() {
       if (dev.entityId) {
         const remote = ha.getState(dev.entityId);
         if (remote) applyHaStateToDevice(dev, remote);
+      } else if (dev.metricView && !metricSpecFor(dev)) {
+        Object.assign(dev, { on: false, haUnavailable: false, unit: '', stateText: '' });
       }
+      refreshMetricDevice(dev, id => ha.getState(id));
     }
     if (state.selectedDeviceId && !$('control-panel').classList.contains('hidden')) {
       const dev = state.devices.find(dev => dev.id === state.selectedDeviceId);
@@ -749,13 +753,9 @@ export function initDevicesPanel() {
   const bindingField = $('entity-select').closest('.field');
   body.prepend(nameField, $('device-room').closest('.field'), bindingField, status);
   if (![...$('device-type').options].some(option => option.value === 'climate')) $('device-type').add(new Option('恒温器（空调 / 地暖）', 'climate'));
-  initDeviceInspector(advanced);
+  initDeviceInspector(advanced, device => openPanel(device.id));
   // Multi-metric devices configure per-role bindings instead of one entity.
-  const metricFields = initMetricBindingsPanel({ ha,
-    onRefresh: device => {
-      refreshMetricDevice(device, id => ha.getState(id));
-      if (state.selectedDeviceId === device.id) openPanel(device.id, { refreshOnly: true });
-    } });
+  const metricFields = initMetricBindingsPanel({ ha });
   document.querySelector('.device-label-fields')?.after(metricFields);
   $('device-area-auto').addEventListener('click', () => {
     const dev = state.devices.find(item => item.id === state.selectedDeviceId);
@@ -857,7 +857,11 @@ export function initDevicesPanel() {
         if (['sensor', 'binary_sensor'].includes(dev.type)) dev.type = deviceTypeFromEntity(dev.entityId);
         const remote = ha.getState(dev.entityId);
         if (remote) applyHaStateToDevice(dev, remote);
-      } else dev.haUnavailable = false;
+        else dev.haUnavailable = ha.ready;
+      } else {
+        dev.haUnavailable = false;
+        if (metricSpecFor(dev)?.binding) dev.on = false;
+      }
       refreshMetricDevice(dev, id => ha.getState(id));
       if (state.selectedDeviceId === id) openPanel(id, { resetDrafts: true });
     }

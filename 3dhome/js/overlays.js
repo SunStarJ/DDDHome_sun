@@ -47,7 +47,7 @@ import { currentDeviceRecords } from './device-runtime.js';
 import { AREA_FILL_COLOR, AREA_FILL_TRANSPARENCY, areaFillOverrides, assignDeviceArea, captureAreas, hasBoundary, followsPosition } from './areas.js';
 import { polygonArea } from './draw-geom.js';
 import { climateActivity, deviceModel, labelSettings, HVAC_MODE_NAMES, DEVICE_TYPE_NAMES } from './device-presentation.js';
-import { metricLabelValue, metricSpecFor } from './metric-device.js';
+import { hasHaBinding, metricLabelValue, metricSpecFor } from './metric-device.js';
 import { previewLabelStyle, paintLabelContent, labelCenter, measureSmartLabel, placeLeaderFace } from './label-style.js';
 import { createSmartLabels } from './smart-labels.js';
 import { projectFurnitureLabels } from './furniture-labels.js';
@@ -214,6 +214,9 @@ function deviceLightHeight(dev) {
 document.addEventListener('device-model-transform', event => {
   const device = state.devices.find(device => device.id === event.detail.id);
   if (device) syncDeviceLight(device);
+  // Crossing a boundary (including a cancelled drag) changes the live alarm
+  // target. Avoid rebuilding all zone geometry for every pointer movement.
+  if (event.detail.areaChanged) rebuildZoneMeshes();
 });
 export function syncDeviceLight(dev) {
   if (dev.type !== "light") {
@@ -258,7 +261,7 @@ export function syncDeviceLight(dev) {
 }
 
 export function formatLabel(dev) {
-  if (dev.entityId && (dev.haUnavailable || !isDeviceOnlineHook(dev))) return { name: dev.name || '设备', value: '离线', on: !!dev.on };
+  if (hasHaBinding(dev) && (dev.haUnavailable || !isDeviceOnlineHook(dev))) return { name: dev.name || '设备', value: '离线', on: !!dev.on };
   // Multi-metric meters fall back to the persisted stateText snapshot when
   // no live view has been computed yet (stored floors, all-floor mode).
   const metric = metricLabelValue(dev);
@@ -496,7 +499,7 @@ export function currentLabelItems() {
     const anchor = label.useModelHeight ? top : item;
     return { ...item, ...formatted, x: anchor.x, z: anchor.z, devicePoint: plan ? null : top,
       y: label.useModelHeight ? top.y + label.offsetY : plan && item.type !== 'light' ? LABEL_GROUND : ceiling,
-      name: label.showName ? formatted.name : '', value: label.showState ? formatted.value : '', bound: !!item.entityId };
+      name: label.showName ? formatted.name : '', value: label.showState ? formatted.value : '', bound: hasHaBinding(item) };
   });
 }
 

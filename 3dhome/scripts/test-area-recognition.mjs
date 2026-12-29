@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { areaAt, containsPoint, deviceArea, deviceAreaName, assignDeviceArea, buildRecognizedZones, validAreaBoundary } from '../js/areas.js';
-import { zoneStatus, zoneOccupied } from '../js/home-logic.js';
+import { zoneStatus, zoneStatuses, zoneOccupied } from '../js/home-logic.js';
 import { polygonArea } from '../js/draw-geom.js';
 import { normalizeWalls } from '../js/wall-topology.js';
 
@@ -33,6 +33,37 @@ test('手动归属按 ID 统一安防和设备分区，同名区域无唯一对�
   assert.equal(zoneStatus(left, [d], null, zones), 'occupied');
   assert.equal(deviceArea({ room: '客厅', x: 5, z: 2 }, zones), right);
   assert.equal(deviceArea({ room: '客厅' }, [left, { ...right, name: '客厅' }]), null);
+});
+
+test('自动安防读取本层实时报警，不把燃气账单、滤芯或未绑定副本当成报警源', () => {
+  const zone = { id: 'same-id', points: square };
+  const otherFloor = { ...zone };
+  const levels = {
+    'sensor.gas': { state: '0', attributes: { unit_of_measurement: '%LEL' } },
+    'binary_sensor.gas': { state: 'off', attributes: { device_class: 'gas' } },
+    'binary_sensor.aux': { state: 'on', attributes: { device_class: 'problem' } },
+  };
+  const gas = { type: 'sensor', modelId: 'gas-safety-sensor-white', x: 2, z: 2, entityId: 'sensor.gas',
+    metricBindings: { concentration: 'sensor.gas', status: 'binary_sensor.gas' } };
+  const unrelated = [
+    { type: 'sensor', modelId: 'gas-meter-white', on: true },
+    { type: 'switch', modelId: 'water-purifier-white', metricBindings: { alarm: 'binary_sensor.aux' } },
+    { type: 'binary_sensor', modelId: 'water-leak-sensor-white', on: true, stateText: 'on', entityId: null },
+    { type: 'binary_sensor', deviceClass: 'door', on: true },
+  ].map(device => ({ x: 1, z: 1, ...device }));
+  const status = (target, devices) => zoneStatuses([target], devices, id => levels[id]).get(target);
+  assert.equal(status(zone, [gas, ...unrelated]), 'idle');
+  levels['sensor.gas'].state = '9';
+  assert.equal(status(zone, [gas]), 'occupied', 'concentration alarm without a binary alarm');
+  assert.equal(status(otherFloor, unrelated), 'idle', 'identical zone IDs on other floors are independent');
+  levels['sensor.gas'].state = 'unavailable';
+  assert.equal(status(zone, [gas]), 'unknown');
+  levels['binary_sensor.gas'].state = 'on';
+  assert.equal(status(zone, [gas]), 'occupied', 'binary alarm takes precedence over unavailable concentration');
+  assert.equal(status({ ...zone, entityId: 'switch.missing' }, [gas]), 'unknown');
+  assert.equal(status({ ...zone, entityId: 'binary_sensor.aux' }, []), 'occupied');
+  assert.equal(status(zone, [{ type: 'binary_sensor', entityId: 'binary_sensor.gas', x: 1, z: 2 }]), 'occupied');
+  assert.equal(status(zone, [{ ...gas, x: 22 }]), 'idle');
 });
 
 function checkArea(zone, area) {

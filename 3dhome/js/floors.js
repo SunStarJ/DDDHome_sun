@@ -1333,6 +1333,8 @@ export function duplicateFloor() {
       ids.set(item.id,id);
       item.id = id;
       if ('entityId' in item) item.entityId = null;
+      // Independent roles can target real switches even without an entityId.
+      if (key === 'devices') delete item.metricBindings;
       if (key === 'zones') delete item.environment;
       delete item.haUnavailable;
     }

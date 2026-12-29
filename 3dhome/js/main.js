@@ -167,7 +167,8 @@ registerOverlayHooks({
   hasBrightness: dev => deviceCapabilities(dev, ha.getState(dev.entityId)).brightness,
   beginLabelDrag,
   openCollectionPanel,
-  isDeviceOnline: dev => !dev.entityId || (ha.ready && ha.status === 'connected' && !dev.haUnavailable),
+  // formatLabel separately checks whether the device has any HA binding.
+  isDeviceOnline: () => ha.ready && ha.status === 'connected',
   getHvacAction: id => ha.getState(id)?.attributes?.hvac_action,
   openDeviceList,
   openDevicePanel: openPanel,

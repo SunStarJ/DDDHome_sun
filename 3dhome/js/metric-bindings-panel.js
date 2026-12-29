@@ -6,8 +6,8 @@
 import { state } from './state.js';
 import { attachEntityPicker } from './entity-picker.js';
 import { canEditKind } from './canvas-layers.js';
-import { transactDeviceOrganization } from './device-organization-history.js';
-import { metricBindingsOf, metricSpecFor, primaryEntityId, refreshMetricDevice, refreshMetricDevices } from './metric-device.js';
+import { bindingOwners, changeBinding } from './entity-bindings.js';
+import { metricBindingsOf, metricSpecFor } from './metric-device.js';
 
 let fieldset, list, legend, hint, hooks = {}, builtSpecId = null;
 const current = () => state.devices.find(device => device.id === state.selectedDeviceId);
@@ -23,15 +23,7 @@ export function initMetricBindingsPanel(options = {}) {
   list = document.createElement('div');
   list.className = 'metric-binding-list';
   fieldset.append(list);
-  document.addEventListener('deviceorganizationrestore', syncAfterHistory);
-  document.addEventListener('entitybindingschange', syncAfterHistory);
   return fieldset;
-}
-
-function syncAfterHistory() {
-  if (!hooks.ha || !state.editMode) return;
-  refreshMetricDevices(state.devices, id => hooks.ha.getState(id));
-  syncMetricBindingsPanel();
 }
 
 function roleRow(spec, role) {
@@ -40,6 +32,8 @@ function roleRow(spec, role) {
   const label = document.createElement('label');
   label.textContent = role.label;
   const select = document.createElement('select');
+  select.id = 'metric-role-' + role.key;
+  label.htmlFor = select.id;
   select.dataset.metricRole = role.key;
   if (role.domains) select.dataset.metricDomains = role.domains.join(' ');
   select.setAttribute('aria-label', role.label + '实体');
@@ -65,28 +59,13 @@ function fillRoleSelect(select, entityId) {
   select.replaceChildren(...options);
   select.value = entityId || '';
   attachEntityPicker(select, {
-    emptyLabel: '选择传感器实体',
+    emptyLabel: domains.includes('switch') ? '选择开关实体' : '选择传感器实体',
     isConnected: () => hooks.ha?.status === 'connected',
     getEntities: listEntities,
     getState: id => hooks.ha?.getState(id),
-    isEnabled: () => enabled(),
+    isEnabled: enabled,
+    getBindingOwners: () => bindingOwners({ kind: 'device', id: state.selectedDeviceId }),
   });
-}
-
-function commitRole(role, entityId) {
-  const device = current();
-  if (!device || !enabled()) return;
-  const changed = transactDeviceOrganization('修改计量绑定', () => {
-    const next = { ...metricBindingsOf(device) };
-    if (entityId) next[role] = entityId;
-    else delete next[role];
-    device.metricBindings = next;
-    device.entityId = primaryEntityId(device);
-  });
-  if (changed) {
-    if (hooks.ha) refreshMetricDevice(device, id => hooks.ha.getState(id));
-    hooks.onRefresh?.(device);
-  }
 }
 
 export function syncMetricBindingsPanel(reset = false) {
@@ -107,12 +86,14 @@ export function syncMetricBindingsPanel(reset = false) {
   for (const select of list.querySelectorAll('select[data-metric-role]')) {
     const role = select.dataset.metricRole;
     const value = bindings[role] || '';
-    if (select.dataset.value === value && !reset) continue;
+    if (select.dataset.value === value && select.dataset.owner === device.id && !reset) continue;
+    select.dataset.owner = device.id;
     select.dataset.value = value;
     fillRoleSelect(select, value);
-    select.onchange = () => {
-      select.dataset.value = select.value;
-      commitRole(role, select.value || null);
+    select.onchange = event => {
+      const target = { kind: 'device', id: device.id };
+      if (current()?.id !== device.id || hooks.ha?.status !== 'connected'
+        || !changeBinding(target, select.value || null, event.detail, role)) syncMetricBindingsPanel(true);
     };
   }
   fieldset.disabled = !enabled();

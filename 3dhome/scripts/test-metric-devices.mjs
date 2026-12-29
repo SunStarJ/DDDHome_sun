@@ -17,15 +17,18 @@ const gridEntities = {
   'sensor.state_grid_5100999389168_year_ele_cost': { entity_id: 'sensor.state_grid_5100999389168_year_ele_cost', state: '4139.85', attributes: { unit_of_measurement: 'CNY' } },
   'sensor.state_grid_5100999389168_year_ele_num': { entity_id: 'sensor.state_grid_5100999389168_year_ele_num', state: '7917.74', attributes: { unit_of_measurement: 'kWh' } },
 };
+// Keep the three example periods consecutive, including across New Year.
+const billingMonth = new Date();
+const gasMonth = offset => currentMonthKey(new Date(billingMonth.getFullYear(), billingMonth.getMonth() + offset, 15));
 const gasEntity = {
   entity_id: 'sensor.cdgas_detail', state: '498.03',
   attributes: {
     unit_of_measurement: 'CNY', friendly_name: '燃气费',
     arrears_amount: 0,
     records: [
-      { month: '2026-10', usage: 21, usage_unit: 'm³', amount: 65.52, status: 'paid' },
-      { month: '2026-11', usage: 24.5, usage_unit: 'm³', amount: 76.13, status: 'paid' },
-      { month: '2026-12', usage: 18, usage_unit: 'm³', amount: 55.9, status: 'unpaid' },
+      { month: gasMonth(-2), usage: 21, usage_unit: 'm³', amount: 65.52, status: 'paid' },
+      { month: gasMonth(-1), usage: 24.5, usage_unit: 'm³', amount: 76.13, status: 'paid' },
+      { month: gasMonth(0), usage: 18, usage_unit: 'm³', amount: 55.9, status: 'unpaid' },
     ],
     summary: { total_amount: 793.06, total_count: 24, unpaid_amount: 55.9, unpaid_count: 1 },
     tier_pricing: [{ name: '一档', range: '0-500 m³', price: 2.98 }],
@@ -111,8 +114,8 @@ test('gas bill parses attributes and defaults to the current month record', () =
   assert.equal(monthKeyOf('2026-12'), '2026-12');
   assert.equal(monthKeyOf('2026-1'), '2026-01');
   assert.equal(monthKeyOf('not a month'), null);
-  const bill = parseGasEntity(gasEntity, new Date('2026-12-27'));
-  assert.equal(bill.current.month, '2026-12');
+  const bill = parseGasEntity(gasEntity, billingMonth);
+  assert.equal(bill.current.month, gasMonth(0));
   assert.equal(bill.stateAmount, 498.03);
   assert.equal(bill.records.length, 3);
   assert.equal(bill.summary.totalCount, 24);
@@ -133,6 +136,10 @@ test('gas bill parses attributes and defaults to the current month record', () =
   refreshMetricDevice(device, getState({ 'sensor.cdgas_detail': gasEntity }));
   assert.equal(device.stateText, '55.9');
   assert.equal(device.unit, '元');
+
+  const january = parseGasEntity({ attributes: { records: [{ month: '2026-12', amount: 55.9 }] } }, new Date(2027, 0, 15));
+  assert.equal(january.current, null);
+  assert.equal(january.latest.month, '2026-12');
 });
 
 test('gas bill degrades when attributes are missing or empty', () => {
@@ -207,12 +214,34 @@ test('air quality degrades for missing sensors without guessing', () => {
   assert.equal(partial.primary.text, '39 %');
 });
 
+test('incompatible HA units do not enter air quality and humidity scales', () => {
+  const device = meter('air-quality-monitor-white', { co2: 'sensor.co2', pm25: 'sensor.pm25' });
+  const states = {
+    'sensor.co2': { state: '1', attributes: { unit_of_measurement: '%' } },
+    'sensor.pm25': { state: '0.2', attributes: { unit_of_measurement: 'mg/m³' } },
+  };
+  const view = computeMetricView(device, getState(states));
+  assert.equal(view.grade.id, 'unknown');
+  assert.equal(view.meters.length, 0);
+  assert.deepEqual(view.tiles.map(tile => tile.value), ['单位不符', '单位不符']);
+  for (const unit of ['µg/m³', 'ug/m3', 'μg/m^3']) {
+    states['sensor.pm25'] = { state: '91', attributes: { unit_of_measurement: unit } };
+    const partial = computeMetricView(device, getState(states));
+    assert.equal(partial.grade.id, 'poor');
+    assert.deepEqual(partial.meters.map(item => item.key), ['pm25']);
+  }
+  const humidity = computeMetricView(meter('climate-sensor-white', { humidity: 'sensor.h' }),
+    getState({ 'sensor.h': { state: '50', attributes: { unit_of_measurement: 'g/m³' } } }));
+  assert.equal(humidity.meters.length, 0);
+});
+
 test('gas safety grades concentration and honours the work-state entity', () => {
   assert.equal(gasSafetyGrade({ value: 2, unit: '%LEL' }, '正常').id, 'normal');
   assert.equal(gasSafetyGrade({ value: 6, unit: '%LEL' }).id, 'caution');
   assert.equal(gasSafetyGrade({ value: 9, unit: '%LEL' }).id, 'alarm');
   assert.equal(gasSafetyGrade({ value: 900, unit: 'ppm' }).id, 'caution');
   assert.equal(gasSafetyGrade({}, 'Alarm!').id, 'alarm');
+  assert.equal(gasSafetyGrade({}, 'gas_leak_detected').id, 'alarm');
   assert.equal(gasSafetyGrade({}, null).id, 'unknown');
 
   const device = meter('gas-safety-sensor-white', {
@@ -236,6 +265,61 @@ test('gas safety grades concentration and honours the work-state entity', () => 
   }), getState({ 'sensor.lumi_cn_708446634_mcn02_gas_sensor_status': { entity_id: 'y', state: 'alarm', attributes: {} } }));
   assert.equal(alarming.grade.id, 'alarm');
   assert.equal(alarming.primary.text, '警报');
+});
+
+test('gas binary sensor alarm overrides a zero, missing or invalid concentration', () => {
+  const status = 'binary_sensor.kitchen_gas';
+  const states = {
+    [status]: { entity_id: status, state: 'on', attributes: { device_class: 'gas' } },
+    'sensor.level': { state: '0', attributes: { unit_of_measurement: '%LEL' } },
+  };
+  const device = meter('gas-safety-sensor-white', { status, concentration: 'sensor.level' });
+  device.entityId = primaryEntityId(device);
+  const lookup = getState(states);
+  applyHaEventToDevices([device], status, states[status], lookup);
+  assert.equal(device.metricView.readings.status.text, '警报');
+  assert.equal(device.metricView.grade.id, 'alarm');
+  assert.equal(metricLabelValue(device).value, '0 %LEL · 警报');
+  const statusOnly = computeMetricView(meter('gas-safety-sensor-white', { status }), lookup);
+  assert.equal(statusOnly.grade.id, 'alarm');
+  assert.equal(statusOnly.primary.text, '警报');
+  states['sensor.level'].attributes.unit_of_measurement = 'unknown';
+  assert.equal(computeMetricView(device, lookup).grade.id, 'alarm');
+  states['sensor.level'].attributes.unit_of_measurement = '% LEL';
+  states[status] = { ...states[status], state: 'off' };
+  applyHaEventToDevices([device], status, states[status], lookup);
+  assert.equal(device.metricView.readings.status.text, '未报警');
+  assert.equal(device.metricView.grade.id, 'normal');
+  states['sensor.level'].state = '10';
+  assert.equal(computeMetricView(device, lookup).grade.id, 'alarm');
+
+  states['sensor.level'].state = '0';
+  states[status] = { entity_id: status, state: 'on', attributes: { device_class: 'problem' } };
+  const fault = computeMetricView(device, lookup);
+  assert.equal(fault.readings.status.text, '故障');
+  assert.equal(fault.grade.id, 'unknown');
+});
+
+test('gas faults, offline work states and unknown units cannot imply normal', () => {
+  const device = meter('gas-safety-sensor-white', { status: 'sensor.status', concentration: 'sensor.level' });
+  const states = { 'sensor.level': { state: '0', attributes: { unit_of_measurement: 'ppm' } } };
+  const view = () => computeMetricView(device, getState(states));
+  assert.equal(view().grade.id, 'unknown', 'the bound work status is missing');
+  for (const state of ['fault', 'error', 'problem', 'unknown', 'unavailable', 'on', 'off', 'no alarm']) {
+    states['sensor.status'] = { state, attributes: {} };
+    assert.equal(view().grade.id, 'unknown', state);
+  }
+  states['sensor.status'].state = 'warning';
+  assert.equal(view().grade.id, 'caution');
+  states['sensor.level'].state = '1001';
+  assert.equal(view().grade.id, 'alarm', 'a warning cannot mask a high concentration');
+  states['sensor.status'].state = 'normal';
+  for (const unit of ['', '%', 'mg/m³', 'unknown', 'not-lel']) {
+    states['sensor.level'] = { state: '0', attributes: { unit_of_measurement: unit } };
+    assert.equal(view().grade.id, 'unknown', unit);
+  }
+  assert.equal(gasSafetyGrade({ value: -1, unit: 'ppm' }).id, 'unknown');
+  assert.equal(gasSafetyGrade({ value: 0, unit: 'PPM' }, '正常').id, 'normal');
 });
 
 test('climate combo shows temperature first and humidity as a sibling', () => {
@@ -345,6 +429,18 @@ test('water purifier grades alarms and unknown states honestly', () => {
   const unknown = { ...purifierBasicStates, 'binary_sensor.jing_shui_ji_filter_alarm': { state: 'unknown', attributes: {} } };
   const graded = computeMetricView(purifier(purifierBasic), getState(unknown));
   assert.equal(graded.grade.id, 'unknown', 'an unknown alarm never renders as normal');
+});
+
+test('hours of service cannot be displayed or graded as remaining filter percentages', () => {
+  const metricBindings = { filter1: 'sensor.filter_hours' };
+  const lookup = getState({ 'sensor.filter_hours': { state: '7', attributes: { unit_of_measurement: 'h' } } });
+  for (const device of [purifier(metricBindings), { type: 'fan', modelId: 'air-purifier-white', metricBindings }]) {
+    const view = computeMetricView(device, lookup);
+    assert.equal(view.grade.id, 'unknown');
+    assert.equal(view.filters[0].text, '单位不符');
+    assert.equal(view.filters[0].percent, null);
+    assert.equal(view.filters[0].level, 'unknown');
+  }
 });
 
 test('water purifier supports five cartridges and optional heating', () => {

@@ -2,7 +2,7 @@
  * Home Assistant WebSocket client (standalone token or authenticated add-on).
  * @see https://developers.home-assistant.io/docs/api/websocket
  */
-import { metricTouchesEntity, refreshMetricDevices } from './metric-device.js';
+import { metricSpecFor, metricTouchesEntity, primaryEntityId, refreshMetricDevices } from './metric-device.js';
 
 export class HomeAssistantClient {
   constructor({ canCallService = null } = {}) {
@@ -466,6 +466,9 @@ export function applyHaStateToDevice(dev, state) {
 /** Reconcile a loaded floor with the latest cache without issuing HA writes. */
 export function syncDevicesFromHa(devices, ha) {
   for (const dev of devices || []) {
+    // Repair stale single bindings on import before reading the cache. Only
+    // the configured power role owns a purifier's ordinary switch.
+    if (metricSpecFor(dev)?.binding) dev.entityId = primaryEntityId(dev);
     if (!dev.entityId) continue;
     const remote = ha.getState(dev.entityId);
     if (remote) applyHaStateToDevice(dev, remote);
