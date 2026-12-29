@@ -5,6 +5,7 @@ import { state } from "./state.js";
 import { toast } from "./utils.js";
 import { refreshDeviceViews } from "./device-state.js";
 import { getHaDeviceStateVersion } from "./ha-client.js";
+import { isRelayLight } from './device-presentation.js';
 import { setSceneLightCorrection } from './daylight.js';
 import {
   SCENE_DEFS,
@@ -49,18 +50,18 @@ export async function applySceneMode(sceneId, lights = {}, { execution = "auto" 
   const targets = state.devices.filter((dev) => !dev.entityId ||
     (shouldExecuteHa && connected && sceneHooks.canControl(dev)));
   const skipped = uniqueByEntity(state.devices.filter((dev) => dev.type === "light" && !targets.includes(dev))).length;
-  const previous = new Map(
-    state.devices
-      .filter((dev) => dev.type === "light")
-      .map((dev) => [dev.id, { on: dev.on, brightness: dev.brightness, kelvin: dev.kelvin }])
-  );
+  // An explicitly shared switch mirrors its lamp without a second service
+  // call. Include it in the optimistic state and the same failure rollback.
+  const relays = new Map(targets.filter(isRelayLight).map(d => [d.entityId, d]));
+  const aliases = targets.filter(d => d.type === 'switch' && relays.has(d.entityId));
+  const lamps = targets.filter(d => d.type === 'light');
+  const snapshot = () => new Map([...lamps, ...aliases]
+    .map(dev => [dev.id, { on: dev.on, brightness: dev.brightness, kelvin: dev.kelvin }]));
+  const previous = snapshot();
   const haVersions = new Map(state.devices.map((dev) => [dev.id, getHaDeviceStateVersion(dev)]));
   const { sceneMode, def } = applySceneToDevices(targets, sceneId);
-  const optimistic = new Map(
-    state.devices
-      .filter((dev) => dev.type === "light")
-      .map((dev) => [dev.id, { on: dev.on, brightness: dev.brightness, kelvin: dev.kelvin }])
-  );
+  if (def) for (const alias of aliases) alias.on = relays.get(alias.entityId).on;
+  const optimistic = snapshot();
   state.sceneMode = sceneMode;
 
   syncSceneButtons(sceneMode);

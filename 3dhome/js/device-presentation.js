@@ -57,6 +57,14 @@ export function deviceInstallationRange(device, floorHeight = WALL_H) {
   const bounds = DEVICE_MODEL_Y_BOUNDS[deviceModel(device.modelId)?.id] || [0, 0], scale = device.scale?.y || 1;
   return { min: Math.max(0, -bounds[0] * scale), max: floorHeight - Math.max(0, bounds[1] * scale) };
 }
+
+// Use the same installation planes as the inspector. Float32 mesh bounds can
+// cross a flush floor or ceiling by ~1e-10 m, yielding a false zero scale limit.
+export function deviceScaleYLimit(modelId, y, floorHeight = WALL_H) {
+  const [bottom, top] = DEVICE_MODEL_Y_BOUNDS[deviceModel(modelId)?.id] || [0, 0];
+  return Math.min(bottom < 0 ? y / -bottom : Infinity, top > 0 ? (floorHeight - y) / top : Infinity);
+}
+
 export const deviceCategory = device => device.type === 'light' ? 'lighting'
   : ['sensor', 'binary_sensor'].includes(device.type) ? 'sensors' : device.type === 'cover' ? 'furnish'
     : device.type === 'scene' ? 'scenes' : 'appliances';
@@ -86,9 +94,13 @@ export function templateHeight(template, floorHeight) {
   const range = deviceInstallationRange(template || {}, height);
   return Math.max(range.min, Math.min(range.max, model?.mount === 'ceiling' ? height - .05 : model?.height ?? 1.2));
 }
+// A relay drives a lamp's power without changing its model or lighting layer.
+export const isRelayLight = device => device?.type === 'light' && device.entityId?.startsWith('switch.');
+
 export function deviceBindingDomains(device) {
+  if (device.type === 'light') return ['light', 'switch'];
   if (['sensor', 'binary_sensor'].includes(device.type)) return ['sensor', 'binary_sensor'];
-  return ({ light: ['light'], switch: ['switch', 'input_boolean'], cover: ['cover'], fan: ['fan'], climate: ['climate'], scene: ['scene', 'script'], camera: ['camera'] })[device.type] || [];
+  return ({ switch: ['switch', 'input_boolean'], cover: ['cover'], fan: ['fan'], climate: ['climate'], scene: ['scene', 'script'], camera: ['camera'] })[device.type] || [];
 }
 export const DEVICE_TYPE_NAMES = { light: '灯光', sensor: '传感器', binary_sensor: '二元传感器', switch: '开关', cover: '窗帘', fan: '风扇', climate: '恒温器', scene: '场景', camera: '摄像头' };
 export const HVAC_MODE_NAMES = { off: '关闭', cool: '制冷', heat: '制热', auto: '自动', dry: '除湿', fan_only: '送风', heat_cool: '自动冷热' };

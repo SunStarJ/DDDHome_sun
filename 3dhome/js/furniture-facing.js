@@ -5,7 +5,7 @@ import { furnitureBaseType } from './defaults.js';
 const right = new Set(['wardrobe', 'sideboard', 'rack']);
 const down = new Set([
   'sofa', 'loungeChair', 'tv', 'bed', 'toilet', 'sink', 'desk', 'officeChair',
-  'fridge', 'counter', 'fan', 'wallAc', 'treadmill',
+  'fridge', 'counter', 'fan', 'wallAc', 'treadmill', 'steamOven', 'dishwasher',
   'washer', 'dryer', 'washerDryer', 'island', 'barCounter', 'shower', 'showerScreen', 'aquarium',
 ]);
 

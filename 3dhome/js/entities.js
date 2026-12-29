@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { animatedFurniture, buildFurnitureParts, setCurtainOpenness } from "./furniture.js";
 import { FURNITURE_DEVICE_DOMAINS, furnitureName, supportsPowerFeedback } from "./defaults.js";
+import { furnitureMount } from './furniture-mount.js';
 import { WALL_H, WALL_T } from "./constants.js";
 import { state, nextId } from "./state.js";
 import {
@@ -523,13 +524,15 @@ export function createRectangleWalls(x1, z1, x2, z2, { recordUndo = true } = {})
 
 export function createFurniture(type, x, z, rotY = 0, opts = {}) {
   const group = buildFurnitureParts(type);
-  // y is the model origin, not its lowest face (wall-mounted parts have a local offset).
-  group.position.set(x, Number.isFinite(opts.y) ? opts.y : 0, z);
   group.rotation.y = rotY;
   if (opts.scale) {
     const s = opts.scale;
     group.scale.set(s.x ?? s, s.y ?? s, s.z ?? s);
   }
+  // Preserve the legacy model origin for furniture with a built-in offset.
+  const mount = furnitureMount(type, opts.floorHeight ?? state.floorHeight, group.scale.y, opts.y);
+  if (mount) group.scale.y = mount.scaleY;
+  group.position.set(x, mount?.y ?? (Number.isFinite(opts.y) ? opts.y : 0), z);
   const id = opts.id || nextId("furn");
   group.userData = {
     kind: "furniture",

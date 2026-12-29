@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { localModelBounds, applyAnchoredScale } from './anchored-transform.js';
+import { deviceScaleYLimit } from './device-presentation.js';
 import { WALL_H } from './constants.js';
 import { snapWallLength } from './draw-geom.js';
+import { furnitureMount, limitMountedScale } from './furniture-mount.js';
 
 export function selectionBounds(object) {
   const u = object.userData;
@@ -72,24 +74,35 @@ export function applySelectionResize(start, { axis, sign = 1, distance = 0, fact
       const size = Math.max(.001, start.bounds.max[axis] - start.bounds.min[axis]);
       object.scale[axis] = Math.max(.1, snapped(start.scale[axis] + sign * distance / size, .05, snap));
     } else {
-      factor = Math.max(.1 / Math.min(start.scale.x, start.scale.y, start.scale.z), snapped(factor, .05, snap));
+      // A previously flattened model must not jump to 100x its width on a corner drag.
+      const minimum = Math.min(1, .1 / Math.min(start.scale.x, start.scale.y, start.scale.z));
+      factor = Math.max(minimum, snapped(factor, .05, snap));
       object.scale.multiplyScalar(factor);
     }
-    const maxY = Math.min(start.bounds.min.y < 0 ? start.position.y / -start.bounds.min.y : Infinity,
-      start.bounds.max.y > 0 ? (start.wallHeight - start.position.y) / start.bounds.max.y : Infinity);
-    if (!axis && object.scale.y > maxY) object.scale.multiplyScalar(Math.max(.001, maxY) / object.scale.y);
-    else object.scale.y = Math.max(.001, Math.min(object.scale.y, maxY));
+    const maxY = Math.max(.001, deviceScaleYLimit(u.modelId, start.position.y, start.wallHeight));
+    if (!axis && object.scale.y > maxY) object.scale.multiplyScalar(maxY / object.scale.y);
+    else object.scale.y = Math.min(object.scale.y, maxY);
     object.updateMatrixWorld(true); return true;
   }
   if (kind === 'furniture') {
-    if (axis) {
+    const mount = furnitureMount(u.type, start.wallHeight);
+    if (mount && axis === 'y') {
+      // Both vertical handles resize from the installation plane.
+      object.scale.copy(start.scale);
+      object.scale.y = Math.max(.1, snapped(start.scale.y + sign * distance / mount.height, .05, snap));
+    } else if (axis) {
       applyAnchoredScale({ ...start, axis, sign }, distance, snap);
     } else {
-      factor = Math.max(.1 / Math.min(start.scale.x, start.scale.y, start.scale.z), snapped(factor, .05, snap));
+      const minimum = .1 / Math.min(start.scale.x, start.scale.y, start.scale.z);
+      factor = Math.max(mount ? Math.min(1, minimum) : minimum, snapped(factor, .05, snap));
       object.scale.copy(start.scale).multiplyScalar(factor);
       // Keep the model's base and horizontal center fixed, including offset origins.
       const anchor = start.bounds.getCenter(new THREE.Vector3()); anchor.y = start.bounds.min.y;
       object.position.copy(start.position).add(anchor.multiply(start.scale.clone().sub(object.scale)).applyQuaternion(start.quaternion));
+    }
+    if (mount) {
+      object.position.y = start.position.y;
+      limitMountedScale(object, start.wallHeight, !axis);
     }
     object.updateMatrixWorld(true);
     return true;

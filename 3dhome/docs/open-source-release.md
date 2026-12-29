@@ -10,6 +10,7 @@
   `config.yaml`、`repository.yaml` 是公开 HA 元数据，`.env.example` 只提供空值。
 - 独立部署的 HA 配置保存在 SQLite，长期令牌会提供给已授权的应用浏览器。插件仅在服务端使用 Supervisor 令牌，不保存至 SQLite。AI 密钥仅在服务端使用。
   数据卷和备份均按敏感文件保护。共享日志前请检查地址、请求头和用户数据。
+- 在 `3dhome/CHANGELOG.md` 顶部用 `## 版本号` 记录本版变化和升级注意事项，版本号与 `3dhome/config.yaml` 一致。
 - 发布前确认 `config.yaml` 中的应用版本、支持架构，以及与 `repository.yaml` 一致的公开 URL。
   HA 更新依赖版本号递增。使用 fork 时同步检查安装文档。
 

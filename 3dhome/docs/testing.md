@@ -22,6 +22,10 @@
 
 ## 命令与前置条件
 
+- `npm run test:kitchen`：蒸烤箱、洗碗机、吊柜的检索、放置、尺寸、离地高度和重载；厨电的电源指示只读。
+- `npm run test:purifier`：空气净化器贴地拖动、缩放、旧模型高度恢复、撤销和保存重载；检查贴顶和贴地边界。
+- `npm run test:relay`：模拟 HA，验证灯具绑定 switch、开关回读、指令失败回退、共享回路、混合合集与场景去重。包含手机预览触摸开关，不涉及手机编辑。
+
 - `npm run test:zone-alarms` 使用模拟 HA、独立 SQLite 与 Chromium 验证区域安防：多源触发及解除、设备移动、手动指定优先、断线与恢复。普通区域归属和安防判定单测包含在 `npm run test:draw`。
 
 - `npm run test:metrics` 覆盖专用设备读数、燃气二元报警优先级与单位校验、跨月账单、图标和净水器主电源隔离。`npm run test:cards` 同时验证角色共享与转移、撤销重做、无主电源时的独立加热和冲洗、拒绝重试、断线恢复、摄像头快照恢复，以及复制设备或楼层后保存重载不再控制原设备。均使用虚构实体，不代表真实 HA 硬件验收。
@@ -57,7 +61,7 @@
 - `node --test scripts/test-editor-lightweight.mjs` 使用隔离示例的 46 个设备检查平面和 3D 主画布标注、热区和图层恢复，验证底部切层、竖屏收起面板后连续添加、投影稳定、工具避让和无模型设备。
 - `node --test scripts/test-catalog-groups.mjs` 检查编辑态四类目录的分组平铺、画布净宽、缩略图懒加载、旧款搜索无结果、键盘聚焦、模型点选与拖放、撤销重做和 SQLite 重载。桌面和平板截图保存到系统临时目录。
 - `node --test scripts/test-legacy-models.mjs` 检查历史型号到同组白模的映射、设备安装范围、v5 户型属性回显，以及隔离 SQLite 保存重载保留原有编号、变换和绑定。
-- `node --test scripts/test-white-models.mjs` 检查 67 款基础白模的分组、几何、安装高度、玻璃投影、缓存与发光材质隔离。桌面逐件放置，平板抽测四类共 18 件，验证搜索结果与缩略图、撤销重做、切换电器模型时的安装高度、旧款和原木款混合保存重载、窗帘开合、卷帘升降及风扇转动。使用内存 SQLite 与本地模拟控制，不连接真实 HA。
+- `node --test scripts/test-white-models.mjs` 检查 78 款基础白模的分组、几何、安装高度、玻璃投影、缓存与发光材质隔离。桌面逐件放置，平板抽测四类共 23 件，验证搜索结果与缩略图、撤销重做、切换电器模型时的安装高度、旧款和原木款混合保存重载、窗帘开合、卷帘升降及风扇转动。使用内存 SQLite 与本地模拟控制，不连接真实 HA。
 - `node --test scripts/test-area-recognition.mjs` 检查 AI 标注与闭合墙线的匹配、共墙、歧义边界和设备归属。
 - `node --test scripts/test-areas.mjs` 检查待确认区域补画、设备手动与自动归属、整层复制、独立填色与透明度、重置和撤销、安防报警优先及解除恢复、SQLite 重载与全楼层显示。
 - `node --test --test-concurrency=1 scripts/test-ceiling-leaders.mjs scripts/test-label-selection.mjs scripts/test-light-editor.mjs scripts/test-label-height.mjs scripts/test-compact-labels.mjs scripts/test-label-avoidance.mjs` 使用隔离 SQLite 和合成设备，检查 3D 编辑和预览中设备、智能家具及合集跟随层高，引线指向真实位置，低层高时让开壁挂空调；验证整张标签优先于墙和选中框、平面名称点选、图层冻结、绘制、自定义高度、撤销和保存重载、灯泡图标拖动和地面落点。逐帧验证预览「折线引标」的单一圆点、避让和回位、合集开合以及减少动态效果。截图写入系统临时目录。

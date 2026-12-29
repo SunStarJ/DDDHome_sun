@@ -1,5 +1,6 @@
 import { FLOOR_STORY_H, WALL_H } from './constants.js';
 import { deviceModel, deviceInstallationRange } from './device-presentation.js';
+import { furnitureMount } from './furniture-mount.js';
 
 export function validFloorHeight(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 1 && value <= 10;
@@ -51,6 +52,11 @@ export function prepareFloorHeightChange(floor, height) {
     return device.modelId && ((device.y ?? 1.2) < range.min || (device.y ?? 1.2) > range.max);
   });
   if (deviceConflicts.length) return { error: `层高与设备安装位置冲突：${deviceConflicts.map(device => device.name || device.id).join('、')}` };
+  const mountConflicts = (floor.furniture || []).filter(item => {
+    const mount = furnitureMount(item.type, defaultWallHeight(floor), item.scale?.y, item.y);
+    return mount && mount.y + mount.height > height + 1e-6;
+  });
+  if (mountConflicts.length) return { error: `层高低于模型顶部，请先调低安装高度或缩小模型：${mountConflicts.map(item => item.name || item.id).join('、')}` };
   return { adjustedWindows, floor: { ...floor, windows, devices, floorHeight: height, walls: (floor.walls || []).map(wall => ({ ...wall, height })) } };
 }
 

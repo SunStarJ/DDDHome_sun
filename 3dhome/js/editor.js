@@ -89,6 +89,7 @@ import { rebuildZoneMeshes } from "./zones.js";
 import { animatedFurniture, setCurtainOpenness, buildFurnitureParts } from "./furniture.js";
 import { createFurniturePlacementPreview } from "./furniture-placement-preview.js";
 import { furnitureSnapTargets, snapFurniture } from './furniture-snap.js';
+import { furnitureMount, limitMountedScale } from './furniture-mount.js';
 import { describeFront, frontOffset } from './furniture-facing.js';
 import { canOrient } from './furniture-orientation.js';
 import { planFacingEdit } from './furniture-facing-edit.js';
@@ -348,7 +349,8 @@ export async function addFurnitureAtCenter(type, options) {
   const floorId = state.activeFloorId;
   const revision = toolRevision;
   try {
-    const hit = await centerPlacement({ height: 0 });
+    const mount = furnitureMount(type, state.floorHeight, options?.scale?.y, options?.y);
+    const hit = await centerPlacement({ height: mount?.y ?? 0 });
     if (floorId !== state.activeFloorId || revision !== toolRevision || !state.editMode) return null;
     if (!hit) { toast('无法定位地面，请调整视角后重试', 'warn'); return null; }
     return addFurnitureAtPoint(type, hit, options);
@@ -374,7 +376,9 @@ function updateFurniturePlacementPreview(e = furniturePlacementPointer) {
   }
   furniturePlacementPointer = { clientX: e.clientX, clientY: e.clientY, buttons: 0 };
   // Use precisely the same plane intersection and grid rounding as click-to-place.
-  furniturePlacementPreview.show(state.pendingFurnitureType, hitFloor(e));
+  const mount = furnitureMount(state.pendingFurnitureType, state.floorHeight);
+  const hit = mount ? pointPlacement(e.clientX, e.clientY, { height: mount.y }) : hitFloor(e);
+  furniturePlacementPreview.show(state.pendingFurnitureType, hit);
 }
 
 function attachedOpenings(id) {
@@ -909,7 +913,9 @@ function applyLiveTransformConstraints() {
     if (mode === 'translate') queueOpeningRebuild();
   }
   if (obj.userData?.kind === 'device') { constrainDeviceModel(obj); modelToDevice(obj); }
-  else if (obj.userData?.kind !== 'furniture') obj.position.y = 0;
+  else if (kind === 'furniture') {
+    if (mode === 'scale') limitMountedScale(obj, state.floorHeight, true);
+  } else obj.position.y = 0;
 }
 
 function attachGizmoIfNeeded() {
@@ -986,7 +992,8 @@ function armEntityDrag(event, mode = 'translate') {
 }
 
 function hitDragPlane(event, object = state.selected, wallPlane = null) {
-  if (!wallPlane && object?.userData.kind !== 'device') return hitFloorRaw(event);
+  const mounted = object?.userData.kind === 'furniture' && furnitureMount(object.userData.type);
+  if (!wallPlane && object?.userData.kind !== 'device' && !mounted) return hitFloorRaw(event);
   setPointerFromEvent(event); raycaster.setFromCamera(pointer, camera);
   const plane = wallPlane || new THREE.Plane(new THREE.Vector3(0, 1, 0), -object.position.y);
   // Near-parallel rays would send the window to an end of the wall.
@@ -1753,6 +1760,17 @@ export function setEditMode(on) {
   requestRender();
 }
 
+function syncFurnitureMountField() {
+  const input = $('ep-install-height'), obj = state.selected;
+  if (!input || obj?.userData.kind !== 'furniture') return;
+  const mount = furnitureMount(obj.userData.type, state.floorHeight, obj.scale.y, obj.position.y);
+  if (!mount) return;
+  const max = Math.floor((mount.maxY + 1e-9) * 1000) / 1000;
+  input.max = String(max);
+  syncEditorField(input, Math.min(max, mount.y), obj.userData.id);
+  $('ep-install-hint').textContent = `模型高 ${Number(mount.height.toFixed(3))} 米，底部最高可设 ${max} 米。`;
+}
+
 export function refreshEditPanel() {
   if (state.selected?.userData.kind === 'device') { openDevicePanel(state.selected.userData.id, { refreshOnly: true }); return; }
   const title = $("edit-panel-title");
@@ -1802,6 +1820,12 @@ export function refreshEditPanel() {
         <p class="field-hint">在 3D 视图中拖动选框内部，可沿墙左右、上下移动窗户。</p></div>`;
   } else {
     extra = rotation;
+    if (u.kind === 'furniture' && furnitureMount(u.type)) {
+      const bottom = furnitureModel(u.type).key === 'wallCabinet' ? '柜底' : '底部';
+      extra = `<div class="field"><label for="ep-install-height">安装高度（${bottom}离地，米）</label>
+        <input type="number" step="0.001" min="0" id="ep-install-height" aria-describedby="ep-install-hint" />
+        <p id="ep-install-hint" class="field-hint"></p></div>` + rotation;
+    }
     if (u.kind === 'furniture' && !u.modelHidden && frontOffset(u.type) !== null) {
       extra += `<div class="ep-facing-row"><span id="ep-facing"></span>
         ${canOrient(furnitureModel(u.type)?.group) ? '<button type="button" id="ep-auto-facing">自动校正</button>' : ''}
@@ -1828,6 +1852,7 @@ export function refreshEditPanel() {
   body.innerHTML = `
     <div class="field"><label for="ep-name">名称</label><input type="text" id="ep-name" value="${escapeHtml(u.name || "")}" /></div>
     ${extra}`;
+  syncFurnitureMountField();
   showFurnitureFacing();
   $('ep-auto-facing')?.addEventListener('click', () => adjustSelectedFacing(false));
   $('ep-flip-facing')?.addEventListener('click', () => adjustSelectedFacing(true));
@@ -1853,7 +1878,10 @@ export function refreshEditPanel() {
       const max = input.max === "" ? Infinity : Number(input.max);
       const value = parseFiniteInput(input.value, min, max);
       input.setAttribute("aria-invalid", String(value === null));
-      if (value === null) { showFieldError(input, '请输入有效范围内的数字'); return; }
+      if (value === null) {
+        showFieldError(input, input.id === 'ep-install-height' ? `安装高度应在 0～${max} 米之间` : '请输入有效范围内的数字');
+        return;
+      }
       input.setCustomValidity("");
       if (input.id === 'ep-height' && u.kind === 'wall') {
         const openings = [...entities.values()].map(entity => entity.userData);
@@ -1887,6 +1915,7 @@ export function refreshEditPanel() {
     u.name = e.target.value;
     title.textContent = u.name;
   });
+  bind('ep-install-height', e => { state.selected.position.y = Number(e.target.value); });
   bind("ep-rot", (e) => {
     if (u.kind === "door" || u.kind === "window") {
       constrainOpeningToWall(state.selected);
@@ -2003,6 +2032,7 @@ function syncEditPanelNumbers() {
     if (el && document.activeElement !== el) el.value = v;
   };
   set("ep-rot", ((state.selected.rotation.y * 180) / Math.PI).toFixed(1));
+  syncFurnitureMountField();
   showFurnitureFacing();
   const u = state.selected.userData;
   if (u.kind === "wall") {
@@ -3198,7 +3228,7 @@ export function initEditor() {
     onAdd: item => addFurnitureAtCenter(item.type, item),
     onDrop(item, x, y) {
       if (document.elementFromPoint(x, y) !== canvas) return;
-      const hit = pointPlacement(x, y, { height: 0 });
+      const hit = pointPlacement(x, y, { height: furnitureMount(item.type, state.floorHeight)?.y ?? 0 });
       if (hit) addFurnitureAtPoint(item.type, hit, item, true);
       else toast('无法定位地面，请调整视角后重试', 'warn');
     },

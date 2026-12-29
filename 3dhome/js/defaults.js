@@ -56,7 +56,7 @@ export const FURNITURE_GROUPS = [
     ['singleBed', '单人床', 'bed'], ['bed', '双人床'], ['bunkBed', '上下床', 'bed'], ['roundBed', '圆床', 'bed'],
   ]),
   collection('nightstand'),
-  collection('cabinet', '柜类', [['wardrobe'], ['sideboard'], ['rack']]),
+  collection('cabinet', '柜类', [['wardrobe'], ['sideboard'], ['rack'], ['wallCabinet', '吊柜', 'counter']]),
   collection('bathroom', '卫浴', [
     ['toilet'], ['sink'], ['shower', '淋浴花洒'], ['showerScreen', '一字淋浴房'],
     ['octagonalShower', '八角淋浴房'], ['aquarium', '鱼缸'],
@@ -67,6 +67,8 @@ export const FURNITURE_GROUPS = [
     ['ergonomicChair', '人体工学椅', 'officeChair'],
   ]),
   collection('fridge'),
+  collection('steamOven', '蒸烤箱'),
+  collection('dishwasher', '洗碗机'),
   collection('washer', '洗衣机'),
   collection('dryer', '烘干机'),
   collection('washerDryer', '洗烘分体机（叠放）'),
@@ -97,7 +99,7 @@ export const furnitureBaseType = type => furnitureModel(type)?.group ?? type;
 export const furnitureName = type => names.get(type) ?? furnitureModel(type)?.name;
 
 // Read-only power indicators do not create HA bindings or controls.
-const powerIndicators = new Set(['tv', 'fridge', 'treadmill']);
+const powerIndicators = new Set(['tv', 'fridge', 'treadmill', 'steamOven', 'dishwasher']);
 export const supportsPowerFeedback = type => powerIndicators.has(furnitureBaseType(type));
 export function validPowerFeedback({ type, feedbackDeviceId }) {
   // A removed switch can be restored by undo, so an unresolved ID is allowed.

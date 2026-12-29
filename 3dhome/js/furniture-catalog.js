@@ -7,8 +7,9 @@ import { createGroupedCatalog } from './catalog-groups.js';
 import { syncFurnitureButton } from './freeze-layers.js';
 
 const controls = { curtain: 'cover', fan: 'fan', wallAc: 'climate' };
+const searchAliases = { steamOven: ['蒸箱'], wallCabinet: ['壁柜', '挂柜', '顶柜'] };
 const groups = FURNITURE_GROUPS.map(({ id: type, name, models: styles }) => {
-  const models = [...styles];
+  const models = styles.map(model => ({ ...model, searchAliases: searchAliases[model.key] }));
   if (type === 'wallAc') {
     models.push({ modelId: null, type: controls[type], name: '恒温器 · 无模型', detail: '空调 / 地暖' });
   } else if (controls[type]) models.push({ modelId: null, type: controls[type], name: name + ' · 无模型' });

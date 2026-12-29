@@ -1,6 +1,6 @@
 import { matchesDevicePreviewLayer, matchesPreviewLayer } from './device-organization.js';
 import { containsPoint, deviceArea } from './areas.js';
-import { deviceModel } from './device-presentation.js';
+import { deviceModel, isRelayLight } from './device-presentation.js';
 import { computeMetricView } from './metric-device.js';
 
 /** One logical control per bound entity within a floor. Local models stay independent. */
@@ -95,8 +95,8 @@ export function applySceneToDevices(devices, sceneId) {
       dev.brightness = 0;
     } else if (hit) {
       dev.on = !!def.on;
-      dev.brightness = def.brightness;
-      if (def.kelvin != null) dev.kelvin = def.kelvin;
+      dev.brightness = isRelayLight(dev) ? 100 : def.brightness;
+      if (def.kelvin != null && !isRelayLight(dev)) dev.kelvin = def.kelvin;
     } else {
       dev.on = false;
       dev.brightness = 0;
@@ -147,7 +147,8 @@ export function isDeviceVisibleForMode(dev, mode) {
  */
 export function computeQuickStats(devices) {
   const list = Array.isArray(devices) ? uniqueByEntity(devices) : [];
-  const lights = list.filter((d) => d.type === "light");
+  // A shared relay can also have a switch model earlier in the floor list.
+  const lights = Array.isArray(devices) ? uniqueByEntity(devices.filter(d => d.type === 'light')) : [];
   const lightsOn = lights.filter((d) => d.on && (d.brightness ?? 0) > 0).length;
   return { lightsOn, deviceCount: list.length };
 }
@@ -274,7 +275,7 @@ export function buildLightingLabelItems(devices, expandedRegions = []) {
           z: d.z,
           y: d.y || 1.2,
           name: d.name || "灯光",
-          value: isLightOn(d) ? `${Math.round(d.brightness)}%` : "关",
+          value: isLightOn(d) ? (isRelayLight(d) ? '开' : `${Math.round(d.brightness)}%`) : '关',
           on: isLightOn(d),
         });
       }

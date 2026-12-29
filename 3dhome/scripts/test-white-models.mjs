@@ -24,7 +24,7 @@ function checkGeometry(id, build, light = false) {
   assert.ok(a.length >= 2 && a.length <= 8, id);
   assert.equal(a.length, b.length);
   assert.equal(a.some(p => p.userData.deviceEmitter), light, id);
-  const panes = ['showerScreenWhite', 'octagonalShowerWhite', 'aquariumWhite'].includes(id);
+  const panes = ['showerScreenWhite', 'octagonalShowerWhite', 'aquariumWhite', 'steamOvenWhite'].includes(id);
   assert.equal(a.filter(p => p.material.transparent).length, panes ? 1 : 0, id);
   for (const [i, part] of a.entries()) {
     assert.notEqual(part, b[i], id);
@@ -44,8 +44,8 @@ function checkGeometry(id, build, light = false) {
 }
 
 test('white furniture covers all groups, layers and installation heights', () => {
-  assert.equal(WHITE_FURNITURE.length, 55);
-  assert.equal(new Set(WHITE_FURNITURE.map(v => v.type)).size, 55);
+  assert.equal(WHITE_FURNITURE.length, 58);
+  assert.equal(new Set(WHITE_FURNITURE.map(v => v.type)).size, WHITE_FURNITURE.length);
   for (const item of FURNITURE_CATALOG) assert.equal(furnitureModel(item.type)?.key, item.type);
   const geometry = new Set();
   for (const { type, group, key, name } of WHITE_FURNITURE) {
@@ -156,6 +156,7 @@ test('white collection: catalog search, thumbnails, placement, undo/redo and SQL
   ];
   const sample = ['sofaWhite', 'cornerSofaWhite', 'teaSetWhite', 'bunkBedWhite', 'octagonalShowerWhite',
     'ergonomicChairWhite', 'sinkCabinetWhite', 'barCounterWhite', 'washerDryerWhite', 'curtainWhite',
+    'wallCabinetWhite', 'steamOvenWhite', 'dishwasherWhite',
     'rollerBlindWhite', 'fanWhite', ...Object.keys(appliances).map(id => id + '-white'),
     'pendant-light-white', 'temperature-sensor-white'];
   for (const [width, height, hasTouch] of [[1440, 900, false], [768, 1024, true]]) {
@@ -186,7 +187,7 @@ test('white collection: catalog search, thumbnails, placement, undo/redo and SQL
       const original = await snapshot(), expected = [];
       assert.deepEqual(original.map(item => item.model), ['sofa', 'sofaOak']);
       const capture = await page.evaluateHandle(async () => (await import('/js/floors.js')).captureCurrentFloorData);
-      for (const [workspace, count] of Object.entries({ furnish: 15, appliances: 14, lighting: 4, sensors: 10 })) {
+      for (const [workspace, count] of Object.entries({ furnish: 15, appliances: 16, lighting: 4, sensors: 10 })) {
         const available = models.filter(m => m.workspace === workspace);
         const choices = available.filter(m => !hasTouch || sample.includes(m.id));
         // The appliance catalog contains both furniture and device-model rows.
@@ -269,7 +270,7 @@ test('white collection: catalog search, thumbnails, placement, undo/redo and SQL
           }
         }
       }
-      assert.equal(expected.length, hasTouch ? sample.length : 75);
+      assert.equal(expected.length, hasTouch ? sample.length : 78);
       const placed = await snapshot();
       assert.deepEqual(placed.slice(0, original.length), original);
       assert.deepEqual(placed.slice(original.length).map(item => item.model), expected);

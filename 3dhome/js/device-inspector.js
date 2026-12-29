@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { $ } from './utils.js';
-import { compatibleDeviceModels, deviceInstallationRange, deviceModel, templateHeight } from './device-presentation.js';
+import { compatibleDeviceModels, deviceInstallationRange, deviceModel, deviceScaleYLimit, templateHeight } from './device-presentation.js';
 import { transactDeviceOrganization } from './device-organization-history.js';
 import { createLabelFields } from './device-label-fields.js';
 import { syncEditorField, commitEditorField, showFieldError } from './editor-drafts.js';
@@ -11,13 +11,23 @@ import { initSensorIconPanel, syncSensorIconPanel } from './sensor-icon-panel.js
 
 const current = () => state.devices.find(device => device.id === state.selectedDeviceId);
 const enabled = () => canEditKind('device') && !!current();
+// .1 is the minimum normal handle scale. Never rewrite old or custom layouts on load.
+const canRestoreHeight = device => deviceModel(device.modelId) && device.scale?.y < .1 &&
+  deviceScaleYLimit(device.modelId, device.y, state.floorHeight ?? WALL_H) >= 1;
 let labels, fields, model, rotationField;
 export function initDeviceInspector(advanced, onModelChange) {
   fields = document.createElement('div'); fields.className = 'device-presentation-fields device-config-only';
   fields.innerHTML = `<div class="device-layer-notice" hidden>无法编辑此设备，请在顶部「图层」检查显示、锁定和冻结状态。</div>
     <div class="field"><label for="device-model">模型</label><select id="device-model"></select></div>
-    <div class="field"><label for="dev-y">安装高度（米）</label><input id="dev-y" type="number" step="0.1"></div>`;
+    <div class="field"><label for="dev-y">安装高度（米）</label><input id="dev-y" type="number" step="0.1">
+      <div hidden><button type="button" class="btn" id="device-restore-height" title="只恢复模型的默认高度，保留安装位置、宽度和深度">恢复模型高度</button></div>
+    </div>`;
   $('device-availability').after(fields);
+  $('device-restore-height').addEventListener('click', () => {
+    const device = current();
+    if (!enabled() || !canRestoreHeight(device)) return;
+    transactDeviceOrganization('恢复模型高度', () => { device.scale = { ...device.scale, y: 1 }; });
+  });
   rotationField = document.createElement('div');
   rotationField.className = 'field';
   rotationField.innerHTML = '<label for="device-rotation">旋转（度）</label><input type="number" id="device-rotation" step="5">';
@@ -87,6 +97,7 @@ export function syncDeviceInspector(reset = false) {
   rotationField.hidden = !device.modelId;
   const range = deviceInstallationRange(device, state.floorHeight ?? WALL_H);
   $('dev-y').min = range.min; $('dev-y').max = range.max;
+  $('device-restore-height').parentElement.hidden = !canRestoreHeight(device);
   for (const input of document.querySelectorAll('#control-panel .device-config-only input, #control-panel .device-config-only select, #control-panel .device-config-only button')) input.disabled = !enabled();
   $('device-type').disabled = true;
   $('btn-delete-device').disabled = !enabled();

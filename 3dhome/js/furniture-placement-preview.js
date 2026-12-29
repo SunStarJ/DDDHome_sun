@@ -49,8 +49,9 @@ export function createFurniturePlacementPreview({ buildParts, parent, requestRen
       });
       parent.add(model);
     }
-    const changed = !model.visible || model.position.x !== point.x || model.position.z !== point.z || model.rotation.y !== rotation;
-    model.position.set(point.x, 0, point.z);
+    const y = point.y ?? 0;
+    const changed = !model.visible || model.position.x !== point.x || model.position.y !== y || model.position.z !== point.z || model.rotation.y !== rotation;
+    model.position.set(point.x, y, point.z);
     model.rotation.y = rotation;
     model.visible = true;
     if (changed) requestRender();

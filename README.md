@@ -104,6 +104,8 @@ npm start
 
 ## 关注发布
 
+查看[更新日志](3dhome/CHANGELOG.md)，了解各版本的新功能、修复和升级注意事项。
+
 想在新版本上线时收到提醒？点击仓库顶部的 **Watch → Custom → Releases**，订阅版本发布通知。
 
 ## 🚫 Claude AI 使用限制声明

@@ -333,6 +333,11 @@ export class HomeAssistantClient {
   /** Control a light entity from device-like fields */
   async setLight(entityId, { on, brightness, kelvin } = {}) {
     if (!entityId) throw new Error("未绑定实体");
+    if (entityId.startsWith('switch.')) {
+      if (typeof on !== 'boolean' || brightness != null || kelvin != null) throw new Error('通断器只支持开关');
+      return this.setSwitch(entityId, on);
+    }
+    if (!entityId.startsWith('light.')) throw new Error('不支持的灯光实体');
     if (on === false) {
       return this.callService("light", "turn_off", {}, { entity_id: entityId });
     }
@@ -428,6 +433,7 @@ export function applyHaStateToDevice(dev, state) {
     }
   } else if (domain === "switch" || domain === "input_boolean") {
     dev.on = state.state === "on";
+    if (dev.type === 'light' && domain === 'switch') dev.brightness = dev.on ? 100 : 0;
     if (attrs.friendly_name && !dev.nameLocked) dev.name = attrs.friendly_name;
   } else if (domain === "binary_sensor") {
     dev.on = state.state === "on";

@@ -24,7 +24,7 @@ const demoImages = new Map([
   ['assets/readme/scenes.webp', 'a80f2c6ea4c13efa43438261ced1a87561ca6daf5439ad29c6ffe75bf73c3e1d'],
 ]);
 const appFiles = new Set(['LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.zh-CN.md',
-  'README.addon.md', 'DOCS.md', '.dockerignore', '.env.example', 'Dockerfile', 'compose.yaml',
+  'README.addon.md', 'DOCS.md', 'CHANGELOG.md', '.dockerignore', '.env.example', 'Dockerfile', 'compose.yaml',
   'config.yaml', 'index.html', 'package.json', 'package-lock.json', 'server.mjs']);
 const modulePath = /^(?:js\/[a-z0-9-]+\.js|css\/[a-z0-9-]+\.css|(?:server|scripts)\/[a-z0-9-]+\.mjs)$/;
 const documents = new Set(['ai-modeling', 'architecture', 'editor-workbench-manual', 'home-tools',
@@ -102,6 +102,10 @@ const index = app('index.html');
 assert.ok(index.includes('"three": "./node_modules/three/build/three.module.js"'));
 for (const [, target] of index.matchAll(/(?:src|href)="((?:js|css)\/[^"?#]+)"/g)) app(target);
 const config = app('config.yaml');
+const version = config.match(/^version:\s*["']?([^"'\s]+)["']?\s*$/m)?.[1];
+assert.ok(version, 'Missing app version in config.yaml');
+assert.equal(app('CHANGELOG.md').match(/^##\s+(\S+)/m)?.[1], version,
+  'The first CHANGELOG.md version must match config.yaml');
 assert.ok(config.includes('ingress: true') && config.includes('ADDON_INGRESS: "1"'));
 for (const file of ['server.mjs', 'server/database.mjs', 'server/ai-service.mjs', 'server/ai-geometry.mjs', 'js/ai-wizard.js', 'js/ai-image.js', 'js/floor-geometry.js', 'js/furniture-geometry.js', 'css/ai-modeling.css', 'docs/ai-modeling.md']) {
   assert.ok(app(file), `missing AI asset: ${file}`);

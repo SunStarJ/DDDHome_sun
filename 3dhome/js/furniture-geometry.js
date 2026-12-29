@@ -4,6 +4,7 @@ import { whiteLiving } from './white-living.js';
 import { whiteSeating } from './white-seating.js';
 import { whiteTables } from './white-tables.js';
 import { whiteKitchen } from './white-kitchen.js';
+import { whiteCooking } from './white-cooking.js';
 import { whiteBathroom } from './white-bathroom.js';
 import { whiteLaundry } from './white-laundry.js';
 import { whiteUtility } from './white-utility.js';
@@ -11,7 +12,7 @@ import { buildWhiteAc, buildWhiteCurtain, buildWhiteFan, buildWhiteRollerBlind, 
 
 const staticParts = {
   ...whiteLiving, ...whiteSeating, ...whiteTables, ...whiteKitchen, ...whiteBathroom,
-  ...whiteLaundry, ...whiteUtility, wallAc: buildWhiteAc,
+  ...whiteCooking, ...whiteLaundry, ...whiteUtility, wallAc: buildWhiteAc,
 };
 
 export function buildFurnitureParts(type) {

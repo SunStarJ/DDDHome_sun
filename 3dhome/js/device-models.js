@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { state } from './state.js';
 import { entities, furnitureGroup, requestRender } from './scene.js';
-import { deviceModel } from './device-presentation.js';
+import { deviceModel, deviceScaleYLimit } from './device-presentation.js';
 import { deviceArea, followsPosition } from './areas.js';
 import { renderedLightRgb } from './light-color.js';
 import { cachedModel } from './model-parts.js';
@@ -77,19 +77,9 @@ export function syncDeviceModels() {
   requestRender();
 }
 export function constrainDeviceModel(root, floorHeight = state.floorHeight ?? WALL_H) {
-  const local = new THREE.Box3();
-  root.updateMatrixWorld(true);
-  const inverse = root.matrixWorld.clone().invert();
-  root.traverse(child => {
-    if (!child.isMesh) return;
-    child.geometry.computeBoundingBox();
-    local.union(child.geometry.boundingBox.clone().applyMatrix4(inverse.clone().multiply(child.matrixWorld)));
-  });
-  if (local.isEmpty()) return;
   root.position.y = THREE.MathUtils.clamp(root.position.y, 0, floorHeight);
-  const maxScale = Math.min(local.min.y < 0 ? root.position.y / -local.min.y : Infinity,
-    local.max.y > 0 ? (floorHeight - root.position.y) / local.max.y : Infinity);
-  root.scale.y = Math.max(.001, Math.min(root.scale.y, maxScale));
+  const maxScale = deviceScaleYLimit(root.userData.modelId, root.position.y, floorHeight);
+  root.scale.y = Math.min(root.scale.y, Math.max(.001, maxScale));
   root.updateMatrixWorld(true);
 }
 export function getDeviceModel(id) { return models.get(id) || null; }

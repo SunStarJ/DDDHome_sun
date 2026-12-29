@@ -510,6 +510,7 @@ function buildStackedLift(floor, index) {
     const model = createFurniture(furn.type, furn.x, furn.z, furn.rotY || 0, {
       id: nextId("prevf"),
       name: furn.name,
+      floorHeight: defaultWallHeight(floor),
       scale: furn.scale,
       y: furn.y,
       entityId: furn.entityId,

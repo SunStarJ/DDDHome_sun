@@ -26,6 +26,11 @@ export function createPowerIndicator(group, base) {
     material.color.setHex(0x56ffdf);
     mesh = new THREE.Mesh(new THREE.PlaneGeometry(.11, .022), material);
     mesh.position.set(-.2, 1.52, .376);
+  } else if (base === 'steamOven' || base === 'dishwasher') {
+    material.color.setHex(0x56ffdf);
+    mesh = new THREE.Mesh(new THREE.PlaneGeometry(.07, .013), material);
+    if (base === 'steamOven') mesh.position.set(0, .405, .253);
+    else mesh.position.set(.204, .741, .297);
   } else {
     material.color.setHex(0x5ce3e9);
     mesh = new THREE.Mesh(new THREE.PlaneGeometry(.30, .14), material);

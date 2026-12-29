@@ -27,7 +27,7 @@ import { openCollectionMemberEditor } from './device-collection-create.js';
 import { showDeviceCatalog } from './device-catalog.js';
 import { attachEntityPicker, refreshEntityPickers } from './entity-picker.js';
 import { syncEditorField, commitEditorField, showFieldError } from './editor-drafts.js';
-import { deviceBindingDomains, deviceModel, DEVICE_TYPE_NAMES, HVAC_MODE_NAMES, normalizeDevicePresentation, deviceInstallationRange } from './device-presentation.js';
+import { deviceBindingDomains, deviceModel, DEVICE_TYPE_NAMES, HVAC_MODE_NAMES, isRelayLight, normalizeDevicePresentation, deviceInstallationRange } from './device-presentation.js';
 import { bindingOwners, changeBinding } from './entity-bindings.js';
 import { canEditKind } from './canvas-layers.js';
 import { initDeviceInspector, syncDeviceInspector } from './device-inspector.js';
@@ -230,6 +230,10 @@ function fillEntitySelect(dev) {
   const sel = $("entity-select");
   if (!sel) return;
   const domains = deviceBindingDomains(dev);
+  const hint = sel.closest('.field').querySelector('.field-hint');
+  if (hint) hint.textContent = dev.type === 'light'
+    ? '可绑定灯光（light）或通断器（switch）。通断器仅支持开关，会参与灯光场景。'
+    : '搜索兼容实体并确认绑定；控制设备请返回预览';
   const list = ha.status === "connected" ? ha.listEntities(domains) : [];
   sel.innerHTML = `<option value="">— 未绑定（本地模拟）—</option>`;
   for (const st of list) {
@@ -361,7 +365,15 @@ function assignControl(dev, patch) {
   Object.assign(dev, patch);
   if (!dev.entityId) return;
   for (const other of state.devices) {
-    if (other !== dev && other.entityId === dev.entityId) Object.assign(other, patch);
+    if (other === dev || other.entityId !== dev.entityId) continue;
+    if (dev.type !== other.type && dev.entityId.startsWith('switch.')) {
+      // Switch and lamp representations share power, not each other's
+      // dimmer values. The same conversion is needed during rollback.
+      if ('on' in patch) {
+        other.on = patch.on;
+        if (isRelayLight(other)) other.brightness = patch.on ? 100 : 0;
+      }
+    } else Object.assign(other, patch);
   }
 }
 
@@ -513,6 +525,7 @@ function powerAction(dev, on) {
 function deviceTask(dev, action) {
   if (!action) return null;
   if (action.color) return async () => {
+    if (!dev.entityId?.startsWith('light.')) return false;
     await ha.callService('light', 'turn_on', action.color, { entity_id: dev.entityId });
     return true;
   };
@@ -826,12 +839,14 @@ export function initDevicesPanel() {
     });
   }
   $("brightness")?.addEventListener("input", () => {
+    if ($('brightness').disabled) return;
     const v = Number($("brightness").value);
     if ($("brightness-val")) $("brightness-val").textContent = `${Math.round(v)}%`;
     if ($("toggle-power")) $("toggle-power").checked = v > 0;
     controlDevice(state.selectedDeviceId, { brightness: v, on: v > 0 }, { delay: 200, gesture: true });
   });
   $("kelvin")?.addEventListener("input", () => {
+    if ($('kelvin').disabled) return;
     if ($("kelvin-val")) $("kelvin-val").textContent = `${$("kelvin").value}K`;
     controlDevice(state.selectedDeviceId, { on: true, kelvin: Number($('kelvin').value) }, { delay: 200, gesture: true });
     $('toggle-power').checked = true;

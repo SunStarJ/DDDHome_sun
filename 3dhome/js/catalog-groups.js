@@ -1,3 +1,6 @@
+const matchesModel = (model, query) => model.name.toLowerCase().includes(query)
+  || model.searchAliases?.some(alias => alias.toLowerCase().includes(query));
+
 /** The four placement libraries share navigation, but remember their own search and scroll. */
 export function createGroupedCatalog({ panel, list, search, preview, createItem }) {
   const memories = new Map();
@@ -57,7 +60,7 @@ export function createGroupedCatalog({ panel, list, search, preview, createItem 
     const query = search.value.trim().toLowerCase();
     options.replaceChildren(...group.models.map(model => {
       const item = createItem(model);
-      if (query && !group.name.toLowerCase().includes(query) && model.name.toLowerCase().includes(query)) {
+      if (query && !group.name.toLowerCase().includes(query) && matchesModel(model, query)) {
         item.classList.add('catalog-match');
       }
       return item;
@@ -83,7 +86,7 @@ export function createGroupedCatalog({ panel, list, search, preview, createItem 
     total.textContent = group.models.filter(model => model.modelId !== null).length + ' 款';
     // Show a matching style in the search results, without changing the
     // order of choices or turning the no-model action into a preview.
-    const cover = group.models.find(m => m.modelId !== null && m.name.toLowerCase().includes(query));
+    const cover = group.models.find(m => m.modelId !== null && matchesModel(m, query));
     button.append(preview(cover ?? group.models[0]), title, total);
     // Touch opens the choices on pointerup. The subsequent compatibility
     // mousedown must not move focus from the matching style back to its group.
@@ -104,7 +107,7 @@ export function createGroupedCatalog({ panel, list, search, preview, createItem 
     grid.className = 'catalog-tiles';
     const all = [group.id, group.name].some(value => value.toLowerCase().includes(query));
     for (const model of group.models) {
-      if (!all && !model.name.toLowerCase().includes(query)) continue;
+      if (!all && !matchesModel(model, query)) continue;
       const tile = createItem(model);
       if (query && !all) tile.classList.add('catalog-match');
       grid.append(tile);
@@ -119,7 +122,7 @@ export function createGroupedCatalog({ panel, list, search, preview, createItem 
     list.classList.toggle('catalog-sections', tiles.matches);
     const query = search.value.trim().toLowerCase();
     const matches = current.groups.filter(group =>
-      [group.name, group.id, ...group.models.map(m => m.name)].some(text => text.toLowerCase().includes(query)));
+      [group.name, group.id].some(text => text.toLowerCase().includes(query)) || group.models.some(m => matchesModel(m, query)));
     const rows = matches.map(group => tiles.matches ? groupTiles(group, query) : groupButton(group, query));
     if (!rows.length) {
       const empty = document.createElement('p');

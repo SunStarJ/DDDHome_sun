@@ -1,4 +1,4 @@
-import { deviceBindingDomains, isFloorHeater } from './device-presentation.js';
+import { deviceBindingDomains, isFloorHeater, isRelayLight } from './device-presentation.js';
 import { metricSpecFor, primaryEntityId } from './metric-device.js';
 import { lightCapabilities } from './light-color.js';
 
@@ -49,7 +49,9 @@ export function deviceCapabilities(dev, entity = null) {
     caps.power = !!dev.entityId && isDeviceBindingCompatible(dev);
     caps.readOnly = !caps.power;
   } else if (type === 'light') {
-    Object.assign(caps, lightCapabilities(local ? { supported_color_modes: ['color_temp'] } : attrs));
+    // Feature bits have different meanings in the switch and light domains.
+    const modes = local ? ['color_temp'] : isRelayLight(dev) ? ['onoff'] : null;
+    Object.assign(caps, lightCapabilities(modes ? { supported_color_modes: modes } : attrs));
   } else if (type === 'cover') {
     for (const [key, flag] of Object.entries(COVER)) caps[key] = local ? flag <= COVER.stop : !!(features & flag);
     caps.coverSpeeds = features & COVER_SPEED && (caps.open || caps.close || caps.position) ? choices(attrs.supported_speeds) : [];
@@ -165,6 +167,7 @@ export function canControlDevice(dev, client) {
   if (!dev?.entityId) return !metricSpecFor(dev)?.binding;
   if (!isDeviceBindingCompatible(dev)) return false;
   const entity = client?.getState(dev.entityId);
+  if (isRelayLight(dev) && !['on', 'off'].includes(entity?.state)) return false;
   // Never-run HA scenes legitimately have no last-executed timestamp.
   const neverRunScene = dev.type === 'scene' && dev.entityId.startsWith('scene.') && entity?.state === 'unknown';
   return client?.status === 'connected' && client.ready === true && !!entity &&

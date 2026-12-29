@@ -13,6 +13,7 @@ let readAttributes;
 export function registerLightColorSource(read) { readAttributes = read; }
 
 export function renderedLightRgb(dev) {
+  if (dev.entityId?.startsWith('switch.')) return null;
   const attrs = dev.entityId && readAttributes?.(dev.entityId);
   if (!attrs || !chromatic.includes(attrs.color_mode)) return null;
   const { rgb, whites } = readLightColor(attrs, { colorMode: attrs.color_mode, colorModes: [attrs.color_mode] });

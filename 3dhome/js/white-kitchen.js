@@ -26,6 +26,18 @@ function baseCabinet() {
   return root;
 }
 
+// A shallow upper cabinet with paired doors and pulls along the bottom edge.
+// Its local origin is the underside, so mounting height is independent of size.
+function wallCabinet() {
+  const root = group();
+  box(root, pearl, 1.2, .72, .298, 0, .36, -.026, .009);
+  for (const side of sides) {
+    face(root, white, .59, .708, .032, side * .3, .36, .136, .013);
+    slab(root, mist, .168, .019, .027, side * .144, .061, .1615, .009);
+  }
+  return root;
+}
+
 function sinkCabinet() {
   const root = lowerUnit(.95, false);
   // Leave a real opening between the four countertop strips.
@@ -117,4 +129,4 @@ function barCounter() {
   return root;
 }
 
-export const whiteKitchen = { baseCabinet, sinkCabinet, integratedStove, fridgeCabinet, island, barCounter };
+export const whiteKitchen = { baseCabinet, wallCabinet, sinkCabinet, integratedStove, fridgeCabinet, island, barCounter };

@@ -228,7 +228,7 @@ async function submitCard(panel, dev, client, key, value) {
   const target = { entity_id: dev.entityId };
   try {
     if (key === 'light') {
-      const data = dev.type === 'light' && lightColorService(entity?.attributes, value);
+      const data = dev.type === 'light' && dev.entityId.startsWith('light.') && lightColorService(entity?.attributes, value);
       if (!data) return false;
       if (data.color_temp_kelvin) await ha.setLight(dev.entityId, { on: true, kelvin: data.color_temp_kelvin });
       else await ha.callService('light', 'turn_on', data, target);
