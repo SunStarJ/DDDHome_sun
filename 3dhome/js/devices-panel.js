@@ -31,6 +31,8 @@ import { deviceBindingDomains, deviceModel, DEVICE_TYPE_NAMES, HVAC_MODE_NAMES, 
 import { bindingOwners, changeBinding } from './entity-bindings.js';
 import { canEditKind } from './canvas-layers.js';
 import { initDeviceInspector, syncDeviceInspector } from './device-inspector.js';
+import { initMetricBindingsPanel, syncMetricBindingsPanel } from './metric-bindings-panel.js';
+import { metricSpecFor, refreshMetricDevice, refreshMetricDevices } from './metric-device.js';
 import { WALL_H } from './constants.js';
 import { coverOptions, renderDeviceCard } from './device-cards.js';
 import { assignDeviceArea, deviceAreaName, deviceArea, followsPosition, hasBoundary } from './areas.js';
@@ -112,12 +114,13 @@ function syncDeviceVisual(dev) {
   if (state.editMode || !dev || $('control-panel').classList.contains('hidden')) return;
   const { entityId } = dev;
   const entity = ha.getState(entityId);
+  const isCurrentSelection = () => state.selectedDeviceId === dev.id && state.devices.includes(dev)
+    && dev.entityId === entityId && !$('control-panel').classList.contains('hidden');
   renderDeviceCard($('control-panel'), {
     ...dev, deviceClass: entity?.attributes?.device_class || dev.deviceClass,
     hvacAction: entity?.attributes?.hvac_action,
   }, deviceCapabilities(dev, entity), canControl(dev), {
-    ha, isCurrent: () => state.selectedDeviceId === dev.id && state.devices.includes(dev)
-      && dev.entityId === entityId && canControl(dev),
+    ha, isCurrentSelection, isCurrent: () => isCurrentSelection() && canControl(dev),
   });
 }
 
@@ -287,18 +290,33 @@ export function openPanel(id, { returnToCatalog = false, refreshOnly = false, re
   const isSensor = dev.type === "sensor";
   const isBinary = dev.type === "binary_sensor";
   const isLight = dev.type === "light";
+  const metric = metricSpecFor(dev);
+  if (metric) refreshMetricDevice(dev, id => ha.getState(id));
+  // Primary metric roles derive entityId; auxiliary fan models keep their fan binding.
+  const bindingField = $("entity-select")?.closest(".field");
+  if (bindingField) bindingField.hidden = !state.editMode || (!!metric && !metric.auxiliary);
   if ($("power-row")) $("power-row").style.display = isSensor || isBinary ? "none" : "";
   if ($("brightness-row")) $("brightness-row").style.display = isLight ? "" : "none";
   if ($("kelvin-row")) $("kelvin-row").style.display = isLight ? "" : "none";
   if ($("sensor-row")) {
-    $('sensor-row').firstElementChild.textContent = '读数';
     $("sensor-row").style.display = isSensor || isBinary ? "" : "none";
-    if ($("sensor-value")) {
-      $("sensor-value").textContent = isSensor
-        ? `${dev.stateText ?? "—"}${dev.unit ? " " + dev.unit : ""}`
-        : dev.on
-          ? "已触发"
-          : "未触发";
+    if (metric) {
+      const view = dev.metricView;
+      $("sensor-row").firstElementChild.textContent = view?.ok ? view.primary.label : "计量读数";
+      if ($("sensor-value")) {
+        $("sensor-value").textContent = view?.ok
+          ? `${view.primary.text}${view.grade && view.grade.id !== "unknown" ? " · " + view.grade.label : ""}`
+          : view?.boundCount ? "暂无有效读数" : "未绑定指标";
+      }
+    } else {
+      $('sensor-row').firstElementChild.textContent = '读数';
+      if ($("sensor-value")) {
+        $("sensor-value").textContent = isSensor
+          ? `${dev.stateText ?? "—"}${dev.unit ? " " + dev.unit : ""}`
+          : dev.on
+            ? "已触发"
+            : "未触发";
+      }
     }
   }
   if ($("toggle-power")) $("toggle-power").checked = !!dev.on;
@@ -312,6 +330,7 @@ export function openPanel(id, { returnToCatalog = false, refreshOnly = false, re
   syncDeviceVisual(dev);
   if (!refreshOnly) { fillEntitySelect(dev); fillOrganizationSelects(dev); }
   syncDeviceInspector(resetDrafts);
+  syncMetricBindingsPanel(resetDrafts);
   updateAllLabels();
 }
 
@@ -672,7 +691,10 @@ export function initDevicesPanel() {
       if (dev.entityId) {
         const remote = ha.getState(dev.entityId);
         if (remote) applyHaStateToDevice(dev, remote);
+      } else if (dev.metricView && !metricSpecFor(dev)) {
+        Object.assign(dev, { on: false, haUnavailable: false, unit: '', stateText: '' });
       }
+      refreshMetricDevice(dev, id => ha.getState(id));
     }
     if (state.selectedDeviceId && !$('control-panel').classList.contains('hidden')) {
       const dev = state.devices.find(dev => dev.id === state.selectedDeviceId);
@@ -731,7 +753,10 @@ export function initDevicesPanel() {
   const bindingField = $('entity-select').closest('.field');
   body.prepend(nameField, $('device-room').closest('.field'), bindingField, status);
   if (![...$('device-type').options].some(option => option.value === 'climate')) $('device-type').add(new Option('恒温器（空调 / 地暖）', 'climate'));
-  initDeviceInspector(advanced);
+  initDeviceInspector(advanced, device => openPanel(device.id));
+  // Multi-metric devices configure per-role bindings instead of one entity.
+  const metricFields = initMetricBindingsPanel({ ha });
+  document.querySelector('.device-label-fields')?.after(metricFields);
   $('device-area-auto').addEventListener('click', () => {
     const dev = state.devices.find(item => item.id === state.selectedDeviceId);
     if (!dev || !canEditKind('device')) return;
@@ -832,7 +857,12 @@ export function initDevicesPanel() {
         if (['sensor', 'binary_sensor'].includes(dev.type)) dev.type = deviceTypeFromEntity(dev.entityId);
         const remote = ha.getState(dev.entityId);
         if (remote) applyHaStateToDevice(dev, remote);
-      } else dev.haUnavailable = false;
+        else dev.haUnavailable = ha.ready;
+      } else {
+        dev.haUnavailable = false;
+        if (metricSpecFor(dev)?.binding) dev.on = false;
+      }
+      refreshMetricDevice(dev, id => ha.getState(id));
       if (state.selectedDeviceId === id) openPanel(id, { resetDrafts: true });
     }
   });
@@ -896,8 +926,9 @@ export function initDevicesPanel() {
       state.suppressHaWrite = true;
       const boundEntityIds = new Set(state.devices.map((dev) => dev.entityId).filter(Boolean));
       for (const boundEntityId of boundEntityIds) {
-        applyHaEventToDevices(state.devices, boundEntityId, ha.getState(boundEntityId));
+        applyHaEventToDevices(state.devices, boundEntityId, ha.getState(boundEntityId), id => ha.getState(id));
       }
+      refreshMetricDevices(state.devices, id => ha.getState(id));
       for (const dev of state.devices.filter(item => item.entityId)) {
         const pending = haWriteTimers.get(dev.id);
         if (pending) clearTimeout(pending.timer);
@@ -911,9 +942,10 @@ export function initDevicesPanel() {
     }
     if (!entityId) return;
     state.suppressHaWrite = true;
-    const bound = applyHaEventToDevices(state.devices, entityId, haState);
+    const bound = applyHaEventToDevices(state.devices, entityId, haState, id => ha.getState(id));
     state.suppressHaWrite = false;
     for (const dev of bound) {
+      if (dev.entityId !== entityId) continue;
       const pending = haWriteTimers.get(dev.id);
       if (pending && pending.entityId === dev.entityId && canControl(dev)) {
         // A response to an earlier value must not discard the user's newer,

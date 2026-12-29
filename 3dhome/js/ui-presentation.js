@@ -1,9 +1,10 @@
 /** Presentation only: reuse the live controls, state and rendering pipeline. */
 import { state } from './state.js';
 import { uniqueByEntity } from './home-logic.js';
+import { hasHaBinding } from './metric-device.js';
 import { currentDeviceRecords, furnitureDeviceRecord, slidingDeviceRecords } from './device-runtime.js';
 import { getPreviewFloorSlide, getPreviewFloorStack } from './floors.js';
-import { DEVICE_LAYERS, matchesPreviewLayer } from './device-organization.js';
+import { DEVICE_LAYERS, devicePreviewLayer, matchesDevicePreviewLayer } from './device-organization.js';
 import { initRoomDeck } from './room-deck.js';
 import { hasBoundary } from './areas.js';
 
@@ -37,25 +38,29 @@ export function initUiPresentation(hooks) {
     const floor = state.floorsStore.find(item => item.id === state.activeFloorId);
     const slide = getPreviewFloorSlide();
     const lift = slide?.lift || getPreviewFloorStack()?.lift;
-    const records = state.showAllFloors
-      ? state.floorsStore.flatMap(item => uniqueByEntity([...(item.devices || []), ...(item.furniture || []).map(furnitureDeviceRecord).filter(Boolean)]))
-      : state.editMode ? currentDeviceRecords() : uniqueByEntity(lift ? slidingDeviceRecords(floor, lift) : currentDeviceRecords());
+    const floors = state.showAllFloors
+      ? state.floorsStore.map(item => [...(item.devices || []), ...(item.furniture || []).map(furnitureDeviceRecord).filter(Boolean)])
+      : [lift ? slidingDeviceRecords(floor, lift) : currentDeviceRecords()];
+    // Labels and room actions filter by category first. An entity shared by
+    // two categories appears once in each, but only once in the floor total.
+    const records = state.editMode ? floors.flat() : floors.flatMap(items => uniqueByEntity(items, devicePreviewLayer));
+    const deviceCount = state.editMode ? records.length : floors.reduce((sum, items) => sum + uniqueByEntity(items).length, 0);
     const mode = DEVICE_LAYERS.find(item => item.id === state.currentMode)?.name || '设备';
     const areas = state.showAllFloors ? [] : (lift ? floor.zones : state.zones).filter(hasBoundary);
     const boundAreas = areas.filter(zone => zone.environment).length;
     const simulated = records.some(d => d.type === 'sensor' && d.demoReading && !d.entityId);
     syncDeck(records, slide, () => {
       setText($('ui-stage-eyebrow'), state.editMode ? '我的家 · 编辑模式' : state.showAllFloors ? '我的家 · 总览' :
-        '本层控制 · ' + (hooks.ha.ready ? 'HA 在线' : boundAreas || records.some(d=>d.entityId) ? 'HA 离线' : '本地模拟'));
+        '本层控制 · ' + (hooks.ha.ready ? 'HA 在线' : boundAreas || records.some(hasHaBinding) ? 'HA 离线' : '本地模拟'));
       setText($('ui-stage-title'), state.showAllFloors ? '全楼层' : floor?.name || '我的家');
-      const count = records.filter(item => matchesPreviewLayer(item.layerId, state.currentMode)).length;
+      const count = records.filter(item => matchesDevicePreviewLayer(item, state.currentMode)).length;
       const detail = state.currentMode === 'env' && boundAreas ? boundAreas + ' 个绑定区域'
         : count + ' 个设备' + (simulated && state.currentMode === 'env' ? ' · 含模拟读数' : '');
-      setText($('ui-stage-subtitle'), state.showAllFloors ? `${state.floorsStore.length} 个楼层 · ${records.length} 个设备` : `${mode} · ${detail}`);
-      setText($('ui-device-count'), `${records.length} 个设备`);
+      setText($('ui-stage-subtitle'), state.showAllFloors ? `${state.floorsStore.length} 个楼层 · ${deviceCount} 个设备` : `${mode} · ${detail}`);
+      setText($('ui-device-count'), `${deviceCount} 个设备`);
       const scenesOpen = $('scene-deck-toggle').classList.contains('active');
       for (const button of shortcuts) {
-        const total = records.filter(item => matchesPreviewLayer(item.layerId, button.dataset.mode)).length;
+        const total = records.filter(item => matchesDevicePreviewLayer(item, button.dataset.mode)).length;
         setText(button.querySelector('.ui-mode-count'), String(total));
         button.title = `${button.getAttribute('aria-label')} · ${total} 个设备`;
         if (!state.editMode) button.classList.toggle('active', !scenesOpen && button.dataset.mode === state.currentMode);

@@ -1,4 +1,5 @@
 import { deviceBindingDomains, isFloorHeater } from './device-presentation.js';
+import { metricSpecFor, primaryEntityId } from './metric-device.js';
 import { lightCapabilities } from './light-color.js';
 
 // Home Assistant's ClimateEntityFeature, FanEntityFeature and CoverEntityFeature
@@ -24,6 +25,7 @@ export function snapFanPercentage(value, step) {
 
 export function isDeviceBindingCompatible(dev, entityId = dev?.entityId) {
   if (!entityId) return true;
+  if (metricSpecFor(dev)?.binding && entityId !== primaryEntityId(dev)) return false;
   return deviceBindingDomains(dev || {}).includes(String(entityId).split('.')[0]);
 }
 
@@ -39,11 +41,14 @@ export function deviceCapabilities(dev, entity = null) {
     activate: type === 'scene',
     brightness: false, kelvin: false,
     open: false, close: false, position: false, stop: false,
-    readOnly: ['sensor', 'binary_sensor'].includes(type),
+    readOnly: ['sensor', 'binary_sensor', 'camera'].includes(type),
     minKelvin: Number(attrs.min_color_temp_kelvin) || (attrs.max_mireds ? Math.round(1e6 / attrs.max_mireds) : 2000),
     maxKelvin: Number(attrs.max_color_temp_kelvin) || (attrs.min_mireds ? Math.round(1e6 / attrs.min_mireds) : 6500),
   };
-  if (type === 'light') {
+  if (type === 'switch' && metricSpecFor(dev)?.binding) {
+    caps.power = !!dev.entityId && isDeviceBindingCompatible(dev);
+    caps.readOnly = !caps.power;
+  } else if (type === 'light') {
     Object.assign(caps, lightCapabilities(local ? { supported_color_modes: ['color_temp'] } : attrs));
   } else if (type === 'cover') {
     for (const [key, flag] of Object.entries(COVER)) caps[key] = local ? flag <= COVER.stop : !!(features & flag);
@@ -157,7 +162,7 @@ export function extraService(dev, entity, key, value) {
 }
 
 export function canControlDevice(dev, client) {
-  if (!dev?.entityId) return true;
+  if (!dev?.entityId) return !metricSpecFor(dev)?.binding;
   if (!isDeviceBindingCompatible(dev)) return false;
   const entity = client?.getState(dev.entityId);
   // Never-run HA scenes legitimately have no last-executed timestamp.

@@ -22,6 +22,10 @@
 
 ## 命令与前置条件
 
+- `npm run test:zone-alarms` 使用模拟 HA、独立 SQLite 与 Chromium 验证区域安防：多源触发及解除、设备移动、手动指定优先、断线与恢复。普通区域归属和安防判定单测包含在 `npm run test:draw`。
+
+- `npm run test:metrics` 覆盖专用设备读数、燃气二元报警优先级与单位校验、跨月账单、图标和净水器主电源隔离。`npm run test:cards` 同时验证角色共享与转移、撤销重做、无主电源时的独立加热和冲洗、拒绝重试、断线恢复、摄像头快照恢复，以及复制设备或楼层后保存重载不再控制原设备。均使用虚构实体，不代表真实 HA 硬件验收。
+
 - `node --test scripts/test-shared-bindings.mjs`：隔离 SQLite 与模拟 HA，覆盖同层共享、转移、冻结、复制、撤销重做、持久化、逐模型拾取、标签与批量控制去重、失败回滚、灯带分布与清理。运行 `node scripts/test-shared-bindings.mjs --screenshots` 可输出 `tmp/shared-lights/` 对照图。
 
 日常编辑与控制可运行 `npm run test:workflows`。它用随机本机端口、临时 SQLite 和隔离 Chromium 检查非法尺寸、新建无外墙楼层、闭合墙线、家具旋转与撤销重做、添加灯具、取消清空、保存后确认浏览器存储为空、刷新后从 SQLite 恢复。随后验证打开详情不会误开灯、快捷调光、切换楼层和传感器标签避让。此流程不会连接真实 HA。
@@ -32,7 +36,7 @@
 - `node scripts/test-touch-controls.mjs` 检查触摸和触控笔的兼容点击去重。`node --test scripts/test-device-press.mjs` 用模拟 HA 核对设备标签每次轻点只发一条指令，长按、拖动、取消和多指不误切电源，并检查失败回滚和未绑定设备的本地控制。
 - `node --test scripts/test-smart-labels.mjs` 使用独立内存 SQLite、未绑定的合成灯具和 Chromium 模拟 iPad Air 横竖屏（1180×820、820×1180）。检查缩放时图标、短名和完整状态的切换，以及密集投影下的点按范围至少 48 × 48 像素、互不重叠、中心及边缘可命中。临时聚合展开不切换电源，长按展开的单灯只打开对应详情；另核对轻点开关、切换样式和分类后清除临时聚合、模拟窗帘微标打开控制卡。示例户型和聚合前后截图写入系统临时目录。模拟触摸不能替代真机 Safari。
 - `node --test scripts/test-room-deck.mjs` 检查宽屏手动收展时户型同步移动、快速反向、分区及偏好恢复；竖屏和窄屏检查全屏模糊遮罩、列表滚动、固定关闭按钮、区域控制返回及转屏后恢复侧栏偏好。验证卡片轻点开关、长按或 Shift+Enter 打开详情，滚动取消长按。可用 `UI_REGRESSION_SCREENSHOTS` 指定截图目录。
-- `node --test scripts/test-environment-deck.mjs` 用隔离的 SQLite 布局验证无传感器时空调和地暖的环境栏、标签、详情与计数，空栏收起、窄屏预览入口，以及从电器目录添加恒温器、手动改分类并保存重载。
+- `node --test scripts/test-environment-deck.mjs`（已纳入 `npm run test:cards`）用隔离的 SQLite 布局验证无传感器时空调和地暖的环境栏、标签、详情与计数，空栏收起、窄屏预览入口，从电器目录添加恒温器、手动改分类并保存重载；另覆盖净水器/空气净化器/新风换气旧 `layerId: devices` 模型归入环境、新放置默认 `env`、区域分组成卡、合集不拆散不重复计数、滤芯与风扇详情控制、无批量改写存档及手动改分类持久化。桌面与手机预览另用真实鼠标/触摸点击净水器标签和房间卡打开详情，实际点击新旧换气扇卡片并验证控制，点击空气质量后在动画连续帧断言风扇中心与 SVG 容器边界。
 - `node --test scripts/test-zone-bindings.mjs` 用模拟 HA 和隔离 SQLite 检查区域温湿度、PM2.5、CO₂ 和地暖的实体筛选、绑定、历史、保存重载与离线解绑；验证桌面和窄屏的区域读数只读且不覆盖地面，检查手动来源失效、地暖待机和安防报警。截图写入系统临时目录。
 - `node --test --test-concurrency=1 scripts/test-appliance-motion.mjs scripts/test-floor-heating.mjs scripts/test-power-feedback.mjs` 检查 3D 空调和风扇的运行、待机、离线恢复、减少动效和拾取，排气扇与净化器的气流方向、风量和启停，地暖区域去重、局部暖光和资源释放，以及电源来源的只读指示、撤销、保存重载与复制。使用模拟 HA 和隔离 SQLite。
 - `node --test scripts/test-binding-highlight.mjs` 用隔离 SQLite 检查预览底栏「设备」中的绑定筛选、帘片同步、拾取和编辑／全楼隔离。对比 WebGL 像素，验证静态黄色高亮覆盖窗帘、卷帘、风扇、吸顶灯、浴霸、空气净化器、换气扇和智能插座的可见表面且不超出轮廓，点选时不重复叠加，状态不变时不触发额外重绘。桌面 3D、平面与窄屏预览截图保存在系统临时目录。

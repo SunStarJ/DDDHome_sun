@@ -184,6 +184,19 @@ log("=== label filter (shipped isDeviceVisibleForMode) ===");
     visibleSec.length === 1 && visibleSec.every((d) => d.layerId === 'security'),
     "security filters by explicit layer"
   );
+
+  const legacyPurifier = { type: 'switch', modelId: 'water-purifier-white', layerId: 'devices' };
+  const legacyAirPurifier = { type: 'fan', modelId: 'air-purifier-white', layerId: 'devices' };
+  const legacyExhaust = { type: 'fan', modelId: 'exhaust-fan-white', layerId: 'devices' };
+  for (const appliance of [legacyPurifier, legacyAirPurifier, legacyExhaust]) {
+    assert(isDeviceVisibleForMode(appliance, 'env'), 'ungrouped devices-default env appliance shows in env');
+    assert(!isDeviceVisibleForMode(appliance, 'devices'), 'ungrouped devices-default env appliance leaves devices preview');
+  }
+  assert(isDeviceVisibleForMode({ ...legacyPurifier, layerId: 'lighting' }, 'lighting'), 'manual lighting override beats env appliance rule');
+  assert(!isDeviceVisibleForMode({ ...legacyPurifier, layerId: 'lighting' }, 'env'), 'manual lighting override leaves env');
+  assert(isDeviceVisibleForMode({ ...legacyPurifier, layerId: 'curtains' }, 'devices'), 'manual curtains override still merges into devices preview');
+  assert(!isDeviceVisibleForMode({ ...legacyAirPurifier, collectionId: 'grp', layerId: 'devices' }, 'env'), 'grouped member stays with its devices collection');
+  assert(isDeviceVisibleForMode({ type: 'fan', layerId: 'devices' }, 'devices'), 'generic fan without dedicated model stays in devices');
 }
 
 log("=== stats + tab labels ===");

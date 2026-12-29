@@ -1,13 +1,17 @@
-import { DEVICE_LAYERS, defaultDeviceLayer, matchesPreviewLayer } from './device-organization.js';
+import { matchesDevicePreviewLayer, matchesPreviewLayer } from './device-organization.js';
 import { containsPoint, deviceArea } from './areas.js';
+import { deviceModel } from './device-presentation.js';
+import { computeMetricView } from './metric-device.js';
 
 /** One logical control per bound entity within a floor. Local models stay independent. */
-export function uniqueByEntity(records) {
+export function uniqueByEntity(records, scope = null) {
   const seen = new Set();
-  return records.filter(({ entityId }) => {
+  return records.filter(record => {
+    const { entityId } = record;
     if (!entityId) return true;
-    if (seen.has(entityId)) return false;
-    seen.add(entityId);
+    const key = scope ? scope(record) + ':' + entityId : entityId;
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 }
@@ -128,14 +132,13 @@ export async function executeSceneWrites(devices, setLight) {
 }
 
 /**
- * Whether a device label should show under a bottom tab mode.
- * @param {{ type?: string }} dev
+ * Whether a device label should show under a bottom tab mode. Uses the same
+ * runtime preview rule as the room deck and tab counts (collections stay whole).
+ * @param {{ type?: string, layerId?: string, modelId?: string, collectionId?: string }} dev
  * @param {string} mode lighting | devices | security | env | edit | ...
  */
 export function isDeviceVisibleForMode(dev, mode) {
-  if (!dev) return false;
-  const layer = DEVICE_LAYERS.some(item => item.id === dev.layerId) ? dev.layerId : defaultDeviceLayer(dev.type);
-  return matchesPreviewLayer(layer, mode);
+  return !!dev && matchesDevicePreviewLayer(dev, mode);
 }
 
 /**
@@ -335,18 +338,55 @@ export function pointInZone(x, z, points) {
   return containsPoint(points, { x, z });
 }
 
+function binaryStatus(value) {
+  return value === 'on' ? 'occupied' : value === 'off' ? 'idle' : 'unknown';
+}
+
+const alarmClasses = new Set(['gas', 'moisture', 'smoke']);
+function automaticSignal(device, getState) {
+  const group = deviceModel(device.modelId)?.groupId;
+  if (group === 'gas-safety-sensor' && device.metricBindings) {
+    // Floor snapshots omit metricView. Read the same roles as the card, not
+    // the primary entity alone (often a numeric concentration, not a switch).
+    const view = getState ? computeMetricView(device, getState) : device.metricView;
+    if (!view?.boundCount) return null;
+    if (view.grade.id === 'alarm') return 'occupied';
+    const { concentration, status } = view.readings;
+    if (concentration.status === 'unbound' && status.entity?.attributes?.device_class === 'gas'
+        && status.entityId?.startsWith('binary_sensor.')) return binaryStatus(status.entity.state);
+    return view.grade.id === 'normal' ? 'idle' : 'unknown';
+  }
+  if (device.type !== 'binary_sensor' && !device.entityId?.startsWith('binary_sensor.')) return null;
+  const remote = device.entityId && getState?.(device.entityId);
+  const kind = remote?.attributes?.device_class || device.deviceClass;
+  const alarm = alarmClasses.has(kind) || group === 'smoke-sensor' || group === 'water-leak-sensor';
+  if (!alarm && !isOccupancySensor(device) && !['motion', 'occupancy', 'presence'].includes(kind)) return null;
+  // An unbound copy can still carry the last reading of its source.
+  if (alarm && !device.entityId && !device.demoReading) return null;
+  if (getState && device.entityId) return binaryStatus(remote?.state);
+  if (device.haUnavailable) return 'unknown';
+  return device.on || device.stateText === 'on' ? 'occupied' : 'idle';
+}
+
+/** Resolve each device once per floor. Alarm > unknown > idle; explicit
+ * zone sources are exclusive even if offline. Never persist inferred links. */
+export function zoneStatuses(zones, devices, getState) {
+  const result = new Map();
+  for (const zone of zones) {
+    result.set(zone, zone.entityId ? binaryStatus(getState?.(zone.entityId)?.state) : 'idle');
+  }
+  for (const device of devices || []) {
+    const signal = automaticSignal(device, getState);
+    if (!signal || signal === 'idle') continue;
+    const zone = deviceArea(device, zones);
+    if (zone && !zone.entityId && result.get(zone) !== 'occupied') result.set(zone, signal);
+  }
+  return result;
+}
+
 export function zoneStatus(zone, devices, entityState, zones = [zone]) {
-  if (zone.entityId) {
-    const value = entityState?.state;
-    return value === 'on' ? 'occupied' : value === 'off' ? 'idle' : 'unknown';
-  }
-  let status = 'idle';
-  for (const d of devices || []) {
-    if (!isOccupancySensor(d) || deviceArea(d, zones) !== zone) continue;
-    if (d.haUnavailable) status = 'unknown';
-    else if (d.on || d.stateText === 'on') return 'occupied';
-  }
-  return status;
+  if (zone.entityId) return binaryStatus(entityState?.state);
+  return zoneStatuses(zones, devices).get(zone) || 'idle';
 }
 
 /** Keep the boolean API consistent with the renderer's area ownership. */

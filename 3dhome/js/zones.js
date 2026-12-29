@@ -7,7 +7,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { state } from "./state.js";
 import { requestRender, zonesGroup, home } from "./scene.js";
-import { zoneStatus } from "./home-logic.js";
+import { zoneStatuses } from "./home-logic.js";
 import { floorStackOffset } from './floor-height.js';
 import { AREA_FILL_COLOR, AREA_FILL_TRANSPARENCY, areaFillOverrides, areaNameBox } from './areas.js';
 
@@ -174,16 +174,11 @@ export function rebuildZoneMeshes() {
   const floors = stacked ? state.floorsStore : [{ id: state.activeFloorId, zones: state.zones, devices: state.devices }];
   floors.forEach((floor, index) => {
   const offset = stacked ? (lifts.get(floor.id)?.position.y ?? floorStackOffset(floors, index)) : 0;
-  const devices = (floor.devices || []).map(device => {
-    const entity = device.entityId ? getEntityState(device.entityId) : null;
-    if (!device.entityId) return device;
-    return { ...device, on: entity?.state === 'on', stateText: entity?.state, haUnavailable: !['off','on'].includes(entity?.state),
-      deviceClass: entity?.attributes?.device_class || device.deviceClass };
-  });
+  const statuses = zoneStatuses(floor.zones || [], floor.devices, getEntityState);
   for (const [zoneIndex, zone] of (floor.zones || []).entries()) {
     const pts = zone.points || [];
     if (pts.length < 3) continue;
-    const status = zoneStatus(zone, devices, zone.entityId ? getEntityState(zone.entityId) : undefined, floor.zones);
+    const status = statuses.get(zone);
     const occupied = status === 'occupied';
     const unknown = status === 'unknown' && !state.editMode && state.currentMode === 'security';
     const geom = new THREE.ShapeGeometry(shapeFromPoints(pts));

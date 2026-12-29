@@ -12,6 +12,7 @@ import { reading, roomInsight, meterSeries } from './home-insights.js';
 import { hasBoundary } from './areas.js';
 import { zoneReadings } from './zone-environment.js';
 import { isDeviceBindingCompatible } from './device-capabilities.js';
+import { hasHaBinding } from './metric-device.js';
 import { selectPreviewModel } from './model-focus.js';
 import { getDeviceModel } from './device-models.js';
 
@@ -130,12 +131,17 @@ export function initHomeHub(runner) {
       const remote = dev.entityId && ha.ready && ha.getState(dev.entityId);
       const measure = reading(remote);
       const low = measure?.[0] === 'battery' && measure[1] <= 20;
-      const invalid = !!dev.entityId && (!isDeviceBindingCompatible(dev) || (ha.ready && !remote));
-      const offline = !!dev.entityId && !canControl(dev);
+      const bound = hasHaBinding(dev);
+      // A missing primary doesn't invalidate another live metric or auxiliary
+      // switch. Generic power permission is intentionally stricter.
+      const meter = dev.metricView && !dev.metricView.spec.auxiliary ? dev.metricView : null;
+      const invalid = bound && (meter ? ha.ready && !meter.knownCount
+        : !isDeviceBindingCompatible(dev) || (ha.ready && !remote));
+      const offline = bound && (meter ? !ha.ready || ha.status !== 'connected' || dev.haUnavailable : !canControl(dev));
       const energy = ['energy','power'].includes(measure?.[0]);
-      if (![true, !offline && info.on && dev.type !== 'sensor', offline, !dev.entityId, low, invalid, energy][filter.selectedIndex]) continue;
+      if (![true, !offline && info.on && dev.type !== 'sensor', offline, !bound, low, invalid, energy][filter.selectedIndex]) continue;
       if (!groups.has(name)) groups.set(name,[]);
-      groups.get(name).push({dev,info,low,offline,invalid,measure});
+      groups.get(name).push({dev,info,low,bound,offline,invalid,measure});
     }
     const areas = new Map(state.zones.filter(z => z.environment && hasBoundary(z)).map(z => [z.name, z]));
     // A source bound directly to an area is not a second controllable device.
@@ -171,7 +177,7 @@ export function initHomeHub(runner) {
       const direct = area ? zoneReadings(area, ha).map(entry => entry.label + ' ' + entry.text) : [];
       const summary = [...direct, roomInsight(members, ha, area).summary].filter(Boolean).join(' · ');
       if (summary) fragment.append(node('small',summary));
-      for (const {dev,info,low,offline,invalid,measure} of items) {
+      for (const {dev,info,low,bound,offline,invalid,measure} of items) {
         const row = node('div','','hub-row');
         const detail = button('',()=>{
           if (!ready()) return;
@@ -181,7 +187,7 @@ export function initHomeHub(runner) {
         },'hub-device');
         detail.dataset.hubKey = 'device-'+dev.id;
         const title = node('span',info.name || dev.name);
-        title.append(node('small',invalid?'绑定失效':offline?'离线':!dev.entityId?'本地模拟':low?'低电量':'已连接'));
+        title.append(node('small',invalid?'绑定失效':offline?'离线':!bound?'本地模拟':low?'低电量':'已连接'));
         detail.append(title,node('b',String(info.value || '—').replace(' · 本地模拟','')));
         row.append(detail);
         if (['energy','power'].includes(measure?.[0])) row.append(button('趋势',()=>showMeter(dev)));

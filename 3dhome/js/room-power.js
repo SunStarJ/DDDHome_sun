@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { currentDeviceRecords } from './device-runtime.js';
-import { DEVICE_LAYERS, matchesPreviewLayer } from './device-organization.js';
+import { DEVICE_LAYERS, matchesDevicePreviewLayer } from './device-organization.js';
 import { isFloorSceneReady } from './floors.js';
 
 // Build tasks from live records, never from the cards of a departing floor.
@@ -42,7 +42,7 @@ export function initRoomPower(deck, powerTask) {
   function sync(visible = true) {
     if (!popup.open) return;
     if (!visible || !valid()) return popup.close();
-    const members = currentDeviceRecords().filter(d => d.areaId === scope.areaId && matchesPreviewLayer(d.layerId, scope.mode));
+    const members = currentDeviceRecords().filter(d => d.areaId === scope.areaId && matchesDevicePreviewLayer(d, scope.mode));
     const busy = pending.has(scope.key);
     buttons.forEach((btn, i) => {
       btn.disabled = busy || !tasksFor(members, i === 0, powerTask).length;

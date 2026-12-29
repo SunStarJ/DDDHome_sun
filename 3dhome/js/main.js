@@ -141,7 +141,7 @@ ha.onState((entityId, remote, _previous, meta) => {
   // event cannot reconstruct the previous valid reading from HA's cache.
   for (const floor of state.floorsStore) {
     if (meta?.full) syncDevicesFromHa(floor.devices, ha);
-    else if (entityId) applyHaEventToDevices(floor.devices, entityId, remote);
+    else if (entityId) applyHaEventToDevices(floor.devices, entityId, remote, id => ha.getState(id));
   }
 });
 registerFloorHooks({
@@ -167,7 +167,8 @@ registerOverlayHooks({
   hasBrightness: dev => deviceCapabilities(dev, ha.getState(dev.entityId)).brightness,
   beginLabelDrag,
   openCollectionPanel,
-  isDeviceOnline: dev => !dev.entityId || (ha.ready && ha.status === 'connected' && !dev.haUnavailable),
+  // formatLabel separately checks whether the device has any HA binding.
+  isDeviceOnline: () => ha.ready && ha.status === 'connected',
   getHvacAction: id => ha.getState(id)?.attributes?.hvac_action,
   openDeviceList,
   openDevicePanel: openPanel,

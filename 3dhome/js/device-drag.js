@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { state } from './state.js';
 import { canvas, wrap, camera, orbit } from './scene.js';
-import { defaultDeviceLayer, moveDeviceOrganization } from './device-organization.js';
+import { defaultDeviceLayerFor, moveDeviceOrganization } from './device-organization.js';
 import { transactDeviceOrganization } from './device-organization-history.js';
 import { centerPlacement } from './placement-space.js';
 import { hidePanel, toast } from './utils.js';
@@ -194,7 +194,7 @@ function commit(hit) {
     if (drag.template) {
       const device = hooks.createDevice?.(drag.template, hit.position);
       if (!device) return;
-      device.layerId = defaultDeviceLayer(device.type);
+      device.layerId = defaultDeviceLayerFor(device);
       device.collectionId = null;
       placedId = device.id;
       source = { kind: 'device', id: device.id };
@@ -294,7 +294,7 @@ export async function addDeviceAtCenter(template) {
     let device;
     const changed = transactDeviceOrganization('添加设备', () => {
       device = hooks.createDevice?.(template, position);
-      if (device) { device.layerId = defaultDeviceLayer(device.type); device.collectionId = null; }
+      if (device) { device.layerId = defaultDeviceLayerFor(device); device.collectionId = null; }
     });
     if (changed && device) hooks.onPlaced?.(device);
     return changed;

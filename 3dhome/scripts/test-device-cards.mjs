@@ -110,8 +110,8 @@ async function exercise(t, browser, width, height, touch) {
       const id = (furniture ? 'model:m' : 'd') + index;
       const layer = await page.evaluate(async id => {
         const { currentDeviceRecords } = await import('/js/device-runtime.js');
-        const { previewLayerId } = await import('/js/device-organization.js');
-        return previewLayerId(currentDeviceRecords().find(d => d.id === id).layerId);
+        const { devicePreviewLayer } = await import('/js/device-organization.js');
+        return devicePreviewLayer(currentDeviceRecords().find(d => d.id === id));
       }, id);
       if (type === 'climate' || type === 'wallAc') assert.equal(layer, 'env');
       if (['cover', 'curtain', 'rollerBlindWhite'].includes(type)) assert.equal(layer, 'devices');

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { state } from './state.js';
 import { entities, furnitureGroup, requestRender } from './scene.js';
 import { deviceModel } from './device-presentation.js';
+import { deviceArea, followsPosition } from './areas.js';
 import { renderedLightRgb } from './light-color.js';
 import { cachedModel } from './model-parts.js';
 import { whiteDevices } from './white-devices.js';
@@ -95,10 +96,14 @@ export function getDeviceModel(id) { return models.get(id) || null; }
 export function modelToDevice(root) {
   const device = state.devices.find(item => item.id === root?.userData.deviceId);
   if (!device) return null;
+  const trackArea = followsPosition(device) && (device.x !== root.position.x || device.z !== root.position.z)
+    && (device.type === 'binary_sensor' || deviceModel(device.modelId)?.groupId === 'gas-safety-sensor');
+  const previous = trackArea && deviceArea(device, state.zones);
   device.x = root.position.x; device.y = root.position.y; device.z = root.position.z;
   device.rotY = root.rotation.y;
   device.scale = { x: root.scale.x, y: root.scale.y, z: root.scale.z };
-  document.dispatchEvent(new CustomEvent('device-model-transform', { detail: { id: device.id } }));
+  const areaChanged = trackArea && previous !== deviceArea(device, state.zones);
+  document.dispatchEvent(new CustomEvent('device-model-transform', { detail: { id: device.id, areaChanged } }));
   return device;
 }
 export function deviceLabelAnchor(device) {

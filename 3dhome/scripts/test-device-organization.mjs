@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { buildDeviceLabelItems } from '../js/home-logic.js';
+import { buildDeviceLabelItems, isDeviceVisibleForMode } from '../js/home-logic.js';
 import { labelSettings, validateDevicePresentation } from '../js/device-presentation.js';
 import { resolveSavedLayout } from '../js/storage.js';
 import {
   DEVICE_LAYERS, defaultDeviceLayer, normalizeDeviceOrganization,
   captureDeviceOrganization, restoreDeviceOrganization, mergeDeviceOrganization,
   moveDeviceOrganization, changeDeviceOrganizationLayer, disbandDeviceCollection,
-  removeDeviceOrganization,
+  removeDeviceOrganization, ENV_APPLIANCE_MODEL_GROUPS, isEnvApplianceModel, defaultDeviceLayerFor,
+  devicePreviewLayer, matchesDevicePreviewLayer,
 } from '../js/device-organization.js';
 
 const device = (id, type = 'light', extra = {}) => ({ id, type, name: id, room: 'Living', x: 0, y: 1, z: 0, on: false, ...extra });
@@ -183,4 +184,87 @@ assert.equal(countLabel(countDevices.map(device => ({ ...device, on: false }))).
 assert.equal(countLabel(countDevices.map(device => ({ ...device, on: true, brightness: 100 }))).value, '开 3 · 关 0');
 assert.equal(countLabel(countDevices.map(device => ({ ...device, type: 'cover' }))).value, '4 个设备', 'collections without lights retain device counts');
 assert.equal(countLabel(countDevices.map(device => device.id === 'on' ? { ...device, haUnavailable: true } : device)).value, '开 1 · 关 2', 'offline lamps retain their last known state');
+// Dedicated water/air appliances in 环境 preview: legacy default devices mapping, no v5 rewrite.
+assert.deepEqual(ENV_APPLIANCE_MODEL_GROUPS, ['water-purifier', 'air-purifier', 'exhaust-fan']);
+assert.ok(isEnvApplianceModel('water-purifier-white'));
+assert.ok(isEnvApplianceModel('air-purifier'));
+assert.ok(isEnvApplianceModel({ modelId: 'exhaust-fan-white' }));
+assert.ok(!isEnvApplianceModel({ modelId: 'temperature-sensor-white' }));
+assert.ok(!isEnvApplianceModel({ type: 'fan' }));
+assert.equal(defaultDeviceLayer('fan'), 'devices', 'type default for generic fans is unchanged');
+assert.equal(defaultDeviceLayerFor({ type: 'fan', modelId: 'air-purifier-white' }), 'env');
+assert.equal(defaultDeviceLayerFor({ type: 'switch', modelId: 'water-purifier-white' }), 'env');
+assert.equal(defaultDeviceLayerFor({ type: 'fan' }), 'devices');
+
+const envApplianceLegacy = {
+  id: 'env-f', name: '环境层',
+  devices: [
+    device('wp', 'switch', { modelId: 'water-purifier-white', layerId: 'devices' }),
+    device('ap', 'fan', { modelId: 'air-purifier-white', layerId: 'devices' }),
+    device('ef', 'fan', { modelId: 'exhaust-fan-white', layerId: 'devices' }),
+    device('fan', 'fan', { layerId: 'devices' }),
+    device('sw', 'switch', { layerId: 'devices' }),
+    device('manual-light', 'fan', { modelId: 'air-purifier-white', layerId: 'lighting' }),
+    device('manual-sec', 'switch', { modelId: 'water-purifier-white', layerId: 'security' }),
+    device('grp-ap', 'fan', { modelId: 'air-purifier-white', layerId: 'devices', collectionId: 'dev-grp' }),
+    device('grp-plug', 'switch', { layerId: 'devices', collectionId: 'dev-grp' }),
+    device('env-wp', 'switch', { modelId: 'water-purifier-white', layerId: 'env', collectionId: 'env-grp' }),
+    device('env-sensor', 'sensor', { layerId: 'env', collectionId: 'env-grp' }),
+  ],
+  deviceCollections: [
+    { id: 'dev-grp', name: '设备合集', layerId: 'devices', x: 0, y: 1, z: 0 },
+    { id: 'env-grp', name: '环境合集', layerId: 'env', x: 1, y: 1, z: 0 },
+  ],
+};
+const envNormalized = normalizeDeviceOrganization(structuredClone(envApplianceLegacy));
+const envReloaded = reload(envNormalized);
+assert.deepEqual(envReloaded.devices.map(d => d.layerId), envApplianceLegacy.devices.map(d => d.layerId),
+  'loading legacy layout never rewrites saved v5 layerId');
+assert.equal(devicePreviewLayer(envReloaded.devices[0]), 'env');
+assert.equal(devicePreviewLayer(envReloaded.devices[1]), 'env');
+assert.equal(devicePreviewLayer(envReloaded.devices[2]), 'env');
+assert.equal(devicePreviewLayer(envReloaded.devices[3]), 'devices', 'generic fan stays in devices');
+assert.equal(devicePreviewLayer(envReloaded.devices[4]), 'devices');
+assert.equal(devicePreviewLayer(envReloaded.devices[5]), 'lighting');
+assert.equal(devicePreviewLayer(envReloaded.devices[6]), 'security');
+assert.equal(devicePreviewLayer(envReloaded.devices[7]), 'devices', 'collection member previews with its collection');
+
+const labelIds = (state, mode, expanded = null) => buildDeviceLabelItems(state.devices, state.deviceCollections, mode, expanded).map(item => item.id);
+assert.deepEqual(labelIds(envReloaded, 'env'), ['env-grp', 'wp', 'ap', 'ef'],
+  'env labels show env collection anchor plus standalone legacy models once each');
+assert.deepEqual(labelIds(envReloaded, 'env', 'env-grp'), ['env-grp', 'env-wp', 'env-sensor'],
+  'expanded env collection replaces anchor with its members without duplicates');
+assert.deepEqual(labelIds(envReloaded, 'devices'), ['dev-grp', 'fan', 'sw'],
+  'devices labels keep legacy devices collections intact and ungrouped defaults out');
+assert.deepEqual(labelIds(envReloaded, 'devices', 'dev-grp'), ['dev-grp', 'grp-ap', 'grp-plug']);
+assert.deepEqual(labelIds(envReloaded, 'lighting'), ['manual-light']);
+assert.deepEqual(labelIds(envReloaded, 'security'), ['manual-sec']);
+const allModes = ['lighting', 'devices', 'env', 'security'];
+for (const item of envReloaded.devices) {
+  const hits = allModes.filter(mode => isDeviceVisibleForMode(item, mode));
+  assert.equal(hits.length, 1, `${item.id} appears in exactly one preview tab`);
+}
+
+// Moving whole collections or single devices respects manual override behavior.
+const movedCollection = reload(envNormalized);
+assert.ok(changeDeviceOrganizationLayer(movedCollection, { kind: 'collection', id: 'dev-grp' }, 'env'));
+assert.deepEqual(labelIds(movedCollection, 'env'), ['dev-grp', 'env-grp', 'wp', 'ap', 'ef']);
+assert.ok(!labelIds(movedCollection, 'devices').includes('grp-ap'));
+assert.ok(changeDeviceOrganizationLayer(movedCollection, { kind: 'device', id: 'ap' }, 'security'));
+assert.equal(devicePreviewLayer(movedCollection.devices.find(d => d.id === 'ap')), 'security');
+assert.ok(!labelIds(movedCollection, 'env').includes('ap'));
+assert.ok(labelIds(movedCollection, 'security').includes('ap'));
+// Documented ambiguity: a subsequent ungrouped manual choice of「设备」on one of these
+// three models still reads as the historical default in preview.
+assert.ok(changeDeviceOrganizationLayer(movedCollection, { kind: 'device', id: 'ap' }, 'devices'));
+assert.equal(devicePreviewLayer(movedCollection.devices.find(d => d.id === 'ap')), 'env');
+// Member merging keeps raw layerId rules: merging a legacy devices-layer purifier into
+// a devices collection pulls it under that collection's preview category.
+const mergedAp = reload(envNormalized);
+assert.ok(mergeDeviceOrganization(mergedAp, { kind: 'device', id: 'ap' }, { kind: 'device', id: 'grp-ap' }));
+assert.ok(mergedAp.devices.find(d => d.id === 'ap').collectionId === 'dev-grp');
+assert.equal(devicePreviewLayer(mergedAp.devices.find(d => d.id === 'ap')), 'devices');
+assert.ok(matchesDevicePreviewLayer(mergedAp.devices.find(d => d.id === 'sw'), 'devices'));
+assert.equal(devicePreviewLayer(null), null);
+
 console.log('Device organization: explicit categories, layers, flat groups, movement, live-state-safe history, focused labels and light counts passed');

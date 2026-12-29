@@ -76,7 +76,7 @@ import { clearDeviceLights } from "./floors.js";
 import { applyFloorSnapshot, applyFloorNameHistory, captureCurrentFloorData, scheduleAutoSave, silentSave, interruptFloorTransition, isFloorSceneReady } from "./floors.js";
 import { createFloorTransaction, swapFloorTransaction, createEntityTransaction, parseFiniteInput } from "./edit-history.js";
 import { applyDeviceOrganizationHistory, transactDeviceOrganization } from './device-organization-history.js';
-import { removeDeviceOrganization, captureDeviceOrganization, defaultDeviceLayer, previewLayerId } from './device-organization.js';
+import { removeDeviceOrganization, captureDeviceOrganization, defaultDeviceLayerFor, previewLayerId } from './device-organization.js';
 import { normalizeDevicePresentation, labelSettings, deviceModel } from './device-presentation.js';
 import { getDeviceModel, modelToDevice, constrainDeviceModel } from './device-models.js';
 import { closeCollectionPanel } from './collection-panel.js';
@@ -2100,8 +2100,14 @@ export function duplicateSelected({ shareBinding = false } = {}) {
   if (state.selectedDeviceId && canEditKind('device')) {
     const source = state.devices.find(item => item.id === state.selectedDeviceId);
     if (!source) return;
-    const copy = structuredClone(source);
-    copy.id = nextId('dev'); copy.entityId = shareBinding ? source.entityId : null; copy.collectionId = null;
+    const { metricView: _runtime, ...device } = source;
+    const copy = structuredClone(device);
+    copy.id = nextId('dev'); copy.collectionId = null;
+    if (!shareBinding) {
+      copy.entityId = null;
+      delete copy.metricBindings;
+      delete copy.haUnavailable;
+    }
     copy.name = `${source.name} 副本`; copy.nameLocked = true; copy.x += .5; copy.z += .5;
     copy.roomAuto = true;
     assignDeviceArea(copy, state.zones);
@@ -2361,7 +2367,7 @@ export function createDeviceFromTemplate(template, hit) {
     brightness: 0,
     kelvin: 4000,
     entityId: null,
-    layerId: defaultDeviceLayer(type),
+    layerId: defaultDeviceLayerFor({ type, modelId: model?.id ?? null }),
     collectionId: null,
     stateText: "",
     unit: template.attributes?.unit || "",

@@ -1,5 +1,5 @@
 /** Device categories and explicit collections, independent of canvas layers. */
-import { normalizeDevicePresentation } from './device-presentation.js';
+import { deviceModel, normalizeDevicePresentation } from './device-presentation.js';
 import { assignDeviceArea } from './areas.js';
 export const DEVICE_LAYERS = Object.freeze([
   { id: 'lighting', name: '照明' },
@@ -9,15 +9,49 @@ export const DEVICE_LAYERS = Object.freeze([
   { id: 'devices', name: '设备' },
 ]);
 const layerIds = new Set(DEVICE_LAYERS.map(layer => layer.id));
-const editableFields = ['id', 'type', 'name', 'nameLocked', 'room', 'roomAuto', 'zoneId', 'x', 'y', 'z', 'entityId', 'layerId', 'collectionId', 'modelId', 'rotY', 'scale', 'label'];
+const editableFields = ['id', 'type', 'name', 'nameLocked', 'room', 'roomAuto', 'zoneId', 'x', 'y', 'z', 'entityId', 'layerId', 'collectionId', 'modelId', 'rotY', 'scale', 'label', 'metricBindings', 'sensorIcon'];
 const runtimeDevices = new WeakMap();
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const coordinate = value => Number.isFinite(Number(value)) ? Number(value) : 0;
-export const defaultDeviceLayer = type => ({ light: 'lighting', cover: 'curtains', sensor: 'env', climate: 'env', binary_sensor: 'security' }[type] || 'devices');
+export const defaultDeviceLayer = type => ({ light: 'lighting', cover: 'curtains', sensor: 'env', climate: 'env', binary_sensor: 'security', camera: 'security' }[type] || 'devices');
 
 // Preview combines two categories without rewriting saved layers or editor filters.
 export const previewLayerId = layerId => layerId === 'curtains' ? 'devices' : layerId;
 export const matchesPreviewLayer = (layerId, mode) => previewLayerId(layerId) === mode;
+
+// Dedicated water/air appliances share the 环境 experience with air conditioners.
+export const ENV_APPLIANCE_MODEL_GROUPS = Object.freeze(['water-purifier', 'air-purifier', 'exhaust-fan']);
+const envApplianceGroups = new Set(ENV_APPLIANCE_MODEL_GROUPS);
+export function isEnvApplianceModel(deviceOrModelId) {
+  const modelId = typeof deviceOrModelId === 'string' ? deviceOrModelId : deviceOrModelId?.modelId;
+  return envApplianceGroups.has(deviceModel(modelId)?.groupId);
+}
+
+/** Layer assigned when placing a new model (or legacy type default when no model). */
+export function defaultDeviceLayerFor(deviceOrTemplate) {
+  return isEnvApplianceModel(deviceOrTemplate) ? 'env' : defaultDeviceLayer(deviceOrTemplate?.type);
+}
+
+const savedDeviceLayerId = device => layerIds.has(device?.layerId) ? device.layerId : defaultDeviceLayer(device?.type);
+
+/**
+ * Runtime-only preview tab for one device record; saved v5 layerId is never rewritten.
+ * - Grouped members preview with their collection (group.layerId === member.layerId),
+ *   so a collection is never split and members never appear twice.
+ * - Ungrouped env-appliance models saved on 'devices' (the historical switch/fan
+ *   default) preview under 环境. Stored v5 cannot tell that historical default from
+ *   a legacy manual choice of「设备」, so this is the documented rule for 'devices'.
+ * - Any explicit saved category other than that ungrouped 'devices' case (环境、
+ *   照明、安防、窗帘→设备) is respected exclusively.
+ */
+export function devicePreviewLayer(device) {
+  if (!device) return null;
+  const layerId = savedDeviceLayerId(device);
+  if (device?.collectionId) return previewLayerId(layerId);
+  if (layerId === 'devices' && isEnvApplianceModel(device)) return 'env';
+  return previewLayerId(layerId);
+}
+export const matchesDevicePreviewLayer = (device, mode) => devicePreviewLayer(device) === mode;
 
 // Only the built-in demo groups lights automatically. Saved v5 projects
 // always use the explicit collection IDs chosen by their author.
