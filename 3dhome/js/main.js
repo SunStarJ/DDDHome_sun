@@ -666,6 +666,7 @@ async function bootLayout() {
   initHomeHub(sceneRunner);
   syncAreaList();
   syncViewUi();
+  setupPhoneHeading();
   apply3dOrbitSettings();
   fitCameraToLayout();
   updateFloorBadge();
@@ -683,6 +684,7 @@ async function bootLayout() {
   setInterval(autoSave, 30_000);
 }
 
+import { setupPhoneHeading } from './view.js';
 import { mountClimate } from './sun-climate.js';
 void bootLayout().then(() => { try { mountClimate(); } catch (error) { console.warn('Climate overlay unavailable',error); } }).catch(() => window.appLoading?.fail());
 

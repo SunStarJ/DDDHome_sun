@@ -115,7 +115,7 @@ export function mountOverview(root, place) {
  #rail .net div{display:flex;align-items:center;gap:7px;line-height:1.3}#rail .net small{display:block}#rail .net .icon{color:#91dfc7;width:21px;height:21px}
  #rail .net span{font-size:12px}
  @media(max-width:740px),(max-height:630px){#rail{width:275px;max-height:calc(100dvh - 100px)}#rail #clock{min-height:96px;padding:10px 13px}#clock time{font-size:38px}#rail #dial{width:75px;height:75px}#rail .panel{padding:9px 11px}.who{padding:6px;gap:5px}.ring{width:62px;height:62px}#rail.compact #clock{min-height:0;padding:6px 11px}#rail.compact #clock time{font-size:28px}#rail.compact #calendar,#rail.compact .zone em{display:none}#rail.compact #dial{width:44px;height:44px}}
-  @media(min-width:741px){
+  @media(min-width:741px) and (min-height:601px){
    #rail #clock{min-height:154px;padding:13px 16px;isolation:isolate;position:sticky;top:0;z-index:2;background-color:#142832}
    #clock>div{width:100%;z-index:1;white-space:nowrap}
    #clock time{display:block;font:700 clamp(90px,6.2vw,101px)/1.03 "Segoe UI",system-ui,sans-serif;letter-spacing:-.047em;font-variant-numeric:tabular-nums;color:#f7fffd;text-shadow:0 2px 7px #10252e88}
@@ -140,7 +140,7 @@ export function mountOverview(root, place) {
   summary.id = 'summary';
   rail.append(root.querySelector('aside'), summary);
   root.append(rail);
-  let prefs = { join: true, compact: innerWidth < 740, closed: {} };
+  let prefs = { join: true, compact: innerWidth < 740 || document.body.classList.contains('sun-phone'), closed: {} };
   try {
     Object.assign(prefs, JSON.parse(localStorage.getItem(key) || '{}'));
   } catch {}
@@ -162,6 +162,30 @@ export function mountOverview(root, place) {
     )
     .join('');
   const $ = (sel) => root.querySelector(sel);
+  const phone = document.body.classList.contains('sun-phone');
+  const chip = document.createElement('button');
+  if (phone) {
+    prefs.compact = true;
+    chip.id = 'sun-quick';
+    chip.title = '展开天气与家庭概览';
+    chip.innerHTML = '<b></b><span></span>⌄';
+    chip.onclick = () => $('#min').click();
+    root.append(chip);
+    css.textContent += `
+      #sun-quick { display:none; }
+      #rail.compact { display:none }
+      #rail.compact + #sun-quick {
+        position:fixed; display:flex; align-items:center; justify-content:center; gap:10px;
+        top:var(--preview-top,8px); left:calc(50% - 18px); transform:translateX(-50%);
+        height:44px; max-width:calc(100vw - 174px); white-space:nowrap;
+        color:#99e4cd; background:#142229ed; border:1px solid #68858461;
+        border-radius:14px; padding:0 13px; font:500 14px system-ui;
+      }
+      #sun-quick b {color:#f5fffd; font:600 20px system-ui; font-variant-numeric:tabular-nums}
+      @media(max-width:350px){#sun-quick span{display:none}}
+      @media(orientation:landscape){#rail.compact + #sun-quick{left:50%}}
+    `;
+  }
   const panels = [...summary.querySelectorAll('.body')];
   function layout() {
     summary.classList.toggle('join', prefs.join);
@@ -217,6 +241,10 @@ export function mountOverview(root, place) {
     const now = Date.now();
     const [h, m, sec] = time.format(now).split(':');
     $('time').textContent = h + ':' + m;
+    if (phone) {
+      chip.querySelector('b').textContent = $('time').textContent;
+      chip.querySelector('span').textContent = $('main b').textContent;
+    }
     $('#sec').textContent = sec;
     const night = +h < 6 || +h >= 18;
     clock.classList.toggle('night', night);

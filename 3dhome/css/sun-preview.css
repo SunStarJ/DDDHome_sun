@@ -34,3 +34,14 @@ body.proposal-ui.workspace-ready:not(.edit-mode) #mode-tabs .tab-icon {
 body:has(#label-style-menu:not([hidden])) #ddd-climate {
   visibility: hidden;
 }
+
+#sun-heading, #sun-heading[aria-pressed="true"] .open,
+#sun-heading[aria-pressed="false"] .closed { display: none; }
+body.sun-phone:not(.edit-mode):not(.view-plan) .ui-stage-head:has(#scene-tag-controls:not([hidden])) #sun-heading {
+  display: grid; place-items: center; grid-area: 1 / 1; justify-self: start;
+  width: 44px; height: 44px; border-radius: 12px; pointer-events: auto;
+  color: var(--muted); background: var(--panel); border: 1px solid var(--ui-line);
+  touch-action: manipulation;
+}
+#sun-heading svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; }
+body.sun-phone #sun-heading[aria-pressed="true"] svg { color: var(--accent); }

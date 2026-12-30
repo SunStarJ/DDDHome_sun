@@ -79,12 +79,12 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
   let pos = null,
     down,
     last = '',
-    collapsed = innerWidth < 740;
+    collapsed = innerWidth < 740 && !document.body.classList.contains('sun-phone');
   const key = 'ddd-sun-weather-v1';
   try {
     ({ pos, collapsed } = JSON.parse(localStorage.getItem(key)) || {
       pos: null,
-      collapsed: innerWidth < 740,
+      collapsed: innerWidth < 740 && !document.body.classList.contains('sun-phone'),
     });
   } catch {}
   function save() {

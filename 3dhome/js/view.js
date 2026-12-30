@@ -21,6 +21,35 @@ import {
 } from "./scene.js";
 import { computeBoundsFromWalls } from "./entities.js";
 
+// Align the camera only. Stored wall, furniture and label coordinates stay in world space.
+const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)
+  || (navigator.userAgentData?.mobile === true && !/iPad/i.test(navigator.userAgent));
+const lockKey = 'sun-phone-heading';
+let locked = true;
+try { locked = localStorage.getItem(lockKey) !== 'free'; } catch {}
+const followPhone = () => phone && locked && !state.editMode && !state.showAllFloors && state.viewMode === '3d';
+
+export function setupPhoneHeading() {
+  if (!phone) return;
+  document.body.classList.add('sun-phone');
+  const button = document.getElementById('sun-heading');
+  const sync = () => {
+    button.setAttribute('aria-pressed', String(locked));
+    button.title = locked ? '方向已锁定，点击自由旋转' : '点击回正并锁定方向';
+    button.setAttribute('aria-label', button.title);
+  };
+  sync();
+  button.addEventListener('click', () => {
+    if (state.editMode || state.showAllFloors || state.viewMode !== '3d' || isTemporaryView()) return;
+    locked = !locked;
+    try { localStorage.setItem(lockKey, locked ? 'locked' : 'free'); } catch {}
+    sync();
+    syncOrbitMouseForTool();
+    if (locked) fitCameraToLayout();
+    requestRender();
+  });
+}
+
 let viewTween = null;
 const floorViews = new Map();
 let isTemporaryView = () => false;
@@ -166,6 +195,7 @@ export function syncOrbitMouseForTool() {
     return;
   }
 
+  if (phone) orbit.enableRotate = !followPhone();
   // 3D navigation keeps the right button even when the tool owns the left.
   orbit.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
   orbit.mouseButtons.RIGHT = THREE.MOUSE.PAN;
@@ -247,6 +277,10 @@ export function reframePreview({ width, height, previousAspect }) {
   if (Math.abs(aspect - previousAspect) < .001) return;
   const b = computeBoundsFromWalls() || state.floorBounds;
   if (!b) return;
+  if (followPhone() && (aspect < 1) !== (previousAspect < 1)) {
+    fitCameraToLayout();
+    return;
+  }
   const offset = perspCamera.position.clone().sub(orbit.target);
   const previous = framingDistanceForBounds(b, 0, undefined, previousAspect);
   const next = framingDistanceForBounds(b, 0, undefined, aspect);
@@ -265,7 +299,11 @@ export function framingDistanceForBounds(b, extraH = 0, height = floorFramingHei
   const vFov = THREE.MathUtils.degToRad(perspCamera.fov);
   const aspect = aspectOverride ?? Math.max(0.01, wrap.clientWidth / Math.max(1, wrap.clientHeight));
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
-  const theta = Math.PI / 5;
+  // In portrait the long axis should project along screen Y, in landscape along X.
+  const aligned = followPhone() && !extraH;
+  const theta = aligned ? (((w >= d) === (aspect < 1)) ? Math.PI / 2 : 0) : Math.PI / 5;
+  if (aligned) phi = THREE.MathUtils.degToRad(35);
+  const verticalFill = aligned ? (aspect < 1 ? 0.72 : 0.66) : 0.88;
   const direction = new THREE.Vector3().setFromSpherical(new THREE.Spherical(1, phi, theta));
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
   const up = new THREE.Vector3().crossVectors(direction, right).normalize();
@@ -276,7 +314,7 @@ export function framingDistanceForBounds(b, extraH = 0, height = floorFramingHei
     const corner = new THREE.Vector3(x, y, z);
     const depth = corner.dot(direction);
     dist = Math.max(dist, depth + Math.abs(corner.dot(right)) / (Math.tan(hFov / 2) * 0.88),
-      depth + Math.abs(corner.dot(up)) / (Math.tan(vFov / 2) * 0.88));
+      depth + Math.abs(corner.dot(up)) / (Math.tan(vFov / 2) * verticalFill));
   }
   const sph = new THREE.Spherical(dist, phi, theta);
   const offset = new THREE.Vector3().setFromSpherical(sph);
