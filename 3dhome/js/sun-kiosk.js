@@ -1,0 +1,46 @@
+import { toast } from './utils.js';
+
+export function setupKiosk() {
+  const button = document.getElementById('sun-kiosk');
+  const page = document.documentElement;
+  let localOnly = false;
+
+  function sync() {
+    const active = localOnly || document.fullscreenElement === page;
+    document.body.classList.toggle('sun-kiosk', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.title = active ? '退出大屏模式' : '开启大屏模式';
+  }
+
+  button.onclick = async () => {
+    if (localOnly) {
+      localOnly = false;
+      sync();
+      return;
+    }
+    if (document.fullscreenElement === page) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        toast('请按 Esc 退出全屏', 'warn');
+      }
+      return;
+    }
+    try {
+      if (!document.fullscreenEnabled) throw new Error('Fullscreen unavailable');
+      await page.requestFullscreen();
+    } catch {
+      localOnly = true;
+      toast('当前窗口不允许全屏，已开启页内大屏模式', 'warn');
+    }
+    sync();
+  };
+  document.addEventListener('fullscreenchange', sync);
+  window.addEventListener('keydown', (event) => {
+    if (localOnly && event.key === 'Escape') {
+      localOnly = false;
+      sync();
+    }
+  });
+  sync();
+}

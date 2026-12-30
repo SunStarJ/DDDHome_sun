@@ -16,7 +16,7 @@ body.proposal-ui:not(.edit-mode) .ui-stage-head:has(#label-style-menu:not([hidde
 }
 
 body.proposal-ui.workspace-ready:not(.edit-mode) #mode-tabs {
-  width: min(366px, calc(100vw - 24px));
+  width: min(426px, calc(100vw - 24px));
   gap: clamp(2px, .6vw, 6px);
   padding-inline: 6px;
 }
@@ -45,3 +45,15 @@ body.sun-phone:not(.edit-mode):not(.view-plan) .ui-stage-head:has(#scene-tag-con
 }
 #sun-heading svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; }
 body.sun-phone #sun-heading[aria-pressed="true"] svg { color: var(--accent); }
+
+#mode-tabs #sun-kiosk { --tone: #b3d6ed; }
+#mode-tabs #sun-kiosk[aria-pressed="true"] {
+  --tone: #99f6d0;
+  background: #56dea32b;
+  box-shadow: inset 0 0 0 1px #86e7bd66;
+}
+#sun-kiosk[aria-pressed="true"] .enter,
+#sun-kiosk[aria-pressed="false"] .leave,
+body.edit-mode #mode-tabs #sun-kiosk,
+body.sun-kiosk #mode-tabs #btn-edit-toggle { display: none !important; }
+body.proposal-ui.sun-kiosk.workspace-ready #mode-tabs { width: min(366px, calc(100vw - 24px)); }

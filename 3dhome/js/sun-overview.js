@@ -294,26 +294,6 @@ export function mountOverview(root, place) {
       panels[i].cached = html;
     }
   }
-  const series = new Map();
-  function trend(label, n, color, now) {
-    if (!Number.isFinite(n)) {
-      series.delete(label);
-      return '';
-    }
-    let points = series.get(label) || [];
-    if (!points.length || now - points.at(-1).t >= 5000) {
-      points.push({ t: now, n });
-      points = points.filter((p) => now - p.t < 300000).slice(-60);
-      series.set(label, points);
-    }
-    if (points.length < 3) return '';
-    const coords = points
-      .map(({ n }, i) =>
-        [(i * 74) / (points.length - 1), 18 - Math.max(0, Math.min(100, n)) * 0.16].join(','),
-      )
-      .join(' ');
-    return `<svg style="width:100%;height:19px;display:block" viewBox="0 0 74 20" preserveAspectRatio="none" aria-label="近五分钟采样"><polyline points="${coords}" fill="none" stroke="${color}" stroke-width="1.5"/></svg>`;
-  }
   function draw() {
     const now = Date.now();
     const [h, m, sec] = time.format(now).split(':');
@@ -338,7 +318,7 @@ export function mountOverview(root, place) {
 
     $('#calendar').textContent = date.format(now).replace('周', '　周');
     if (!ha.ready || ha.status !== 'connected') {
-      series.clear();
+
       panels.forEach((_, i) => update(i, '<small>等待 HA 连接</small>'));
       return;
     }
@@ -411,7 +391,7 @@ export function mountOverview(root, place) {
         meters
           .map(([label, s, c]) => {
             const n = valid(s) ? Number(s.state) : NaN;
-            return `<div><div class="ring" style="--color:${c};--amount:${Number.isFinite(n) ? Math.min(100, Math.max(n, 0)) : 0}%"><small>${label}</small><b>${Number.isFinite(n) ? n.toFixed(1) + '%' : '—'}</b></div>${trend(label, n, c, now)}</div>`;
+            return `<div><div class="ring" style="--color:${c};--amount:${Number.isFinite(n) ? Math.min(100, Math.max(n, 0)) : 0}%"><small>${label}</small><b>${Number.isFinite(n) ? n.toFixed(1) + '%' : '—'}</b></div></div>`;
           })
           .join('') +
         `</div><div class="net"><div>${icon('wifi')}<span><small>路由器接入</small>${valid(router) ? esc(router.state) + ' 台' : '—'}</span></div><div>${icon('rack')}<span><small>服务器运行</small>${duration}</span></div></div>`,

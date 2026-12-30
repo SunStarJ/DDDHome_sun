@@ -1,3 +1,7 @@
+## 1.0.13
+
+- 底部增加大屏模式切换，保留资源圆环，移除趋势折线。
+
 ## 1.0.12
 
 - Desktop dashboard with independent time/weather and household columns. Keep the compact phone layout.
