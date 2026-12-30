@@ -1,3 +1,7 @@
+## 1.0.12
+
+- Desktop dashboard with independent time/weather and household columns. Keep the compact phone layout.
+
 ## 1.0.11
 
 - 手机预览默认锁定方向，随横竖屏切换自动取景。左上角可切换自由旋转。

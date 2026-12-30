@@ -188,6 +188,12 @@ export function mountOverview(root, place) {
   }
   const panels = [...summary.querySelectorAll('.body')];
   function layout() {
+    rail.classList.toggle('hideWeather', !!prefs.hideWeather);
+    const toggle = $('#toggleWeather');
+    if (toggle) {
+      toggle.textContent = prefs.hideWeather ? '时间与天气  ﹀' : '时间与天气  ︿';
+      toggle.setAttribute('aria-expanded', String(!prefs.hideWeather));
+    }
     summary.classList.toggle('join', prefs.join);
     rail.classList.toggle('compact', prefs.compact);
     $('#merge').textContent = prefs.join ? '拆分' : '合并';
@@ -211,6 +217,77 @@ export function mountOverview(root, place) {
     } catch {}
     layout();
   };
+  if (!phone) {
+    const wide = matchMedia('(min-width: 1000px) and (min-height: 601px)');
+    const left = document.createElement('div');
+    left.id = 'weatherStack';
+    const toggle = document.createElement('button');
+    toggle.id = 'toggleWeather';
+    toggle.onclick = () => {
+      prefs.hideWeather = !prefs.hideWeather;
+      try {
+        localStorage.setItem(key, JSON.stringify(prefs));
+      } catch {}
+      layout();
+    };
+    function arrange() {
+      rail.classList.toggle('split', wide.matches);
+      if (wide.matches) {
+        rail.prepend(left);
+        left.append(toggle, clock, $('aside'));
+        rail.insertBefore(tools, summary);
+      } else {
+        $('header').insertBefore(tools, $('#fold'));
+        rail.prepend(clock, $('aside'));
+        left.remove();
+      }
+      layout();
+    }
+    css.textContent += `
+      #rail.split {
+        --gap:clamp(16px,1.7vw,32px);
+        --column:clamp(252px,21vw,324px);
+        position:fixed;right:var(--gap);top:84px;width:var(--column);
+        display:flex;flex-direction:column;gap:12px;max-height:calc(100dvh - 104px);
+        background:none;border-radius:0;overflow:visible;pointer-events:none;
+      }
+      .split #weatherStack,.split #summary {
+        pointer-events:auto;display:grid;gap:12px;overflow:auto;scrollbar-width:none;
+        border-radius:18px;box-shadow:0 12px 32px #06131b33;
+      }
+      .split #weatherStack {
+        position:fixed;top:84px;left:var(--gap);width:var(--column);max-height:calc(100dvh - 104px);
+      }
+      #rail.split #summary {overflow:auto;min-height:0;flex-shrink:1}
+      #rail.split #summary.join {gap:0;background:linear-gradient(155deg,#1c353be8,#122027ed)}
+      #rail.split .join .panel {background:transparent;backdrop-filter:none}
+      #rail.split .panel {padding:15px 14px}
+      #rail.split aside {padding:14px;line-height:1.55}
+      #rail.split main {margin:10px 0}
+      #rail.split footer {margin-top:10px}
+      #rail.split #drag {display:none}
+      #rail.split #clock {position:relative;min-height:0;padding:14px}
+      .split #clock time {font-size:clamp(78px,6.65vw,103px);line-height:1.12}
+      #rail.split #dial {width:clamp(33px,3vw,47px);height:auto}
+      #rail.split .tools,#toggleWeather {
+        position:fixed;top:24px;right:calc(var(--gap) + 112px);height:40px;
+        background:#16282ead;border:1px solid var(--edge);border-radius:13px;pointer-events:auto;
+      }
+      #rail.split .tools button,#toggleWeather {border:none;font-size:13px;color:#bbe4dc;padding:0 12px;height:40px}
+      #rail.split button:hover {background-color:#88dbbf20}
+      #toggleWeather {left:var(--gap);right:auto;border:1px solid var(--edge)}
+      #rail.split.hideWeather :is(#clock,aside),#rail.split.compact #summary {display:none}
+      @media(max-width:1199px){
+        #rail.split .ring{width:60px;height:60px}
+        #rail.split .panel,#rail.split aside{padding-inline:10px}
+        #rail.split #dial{top:7px}
+        .split footer{font-size:10px}
+      }
+    `;
+    wide.addEventListener('change', arrange);
+    arrange();
+  }
+
   function update(i, html) {
     if (panels[i].cached !== html) {
       panels[i].innerHTML = html;

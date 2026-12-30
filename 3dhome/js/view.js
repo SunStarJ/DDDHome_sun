@@ -303,6 +303,10 @@ export function framingDistanceForBounds(b, extraH = 0, height = floorFramingHei
   const aligned = followPhone() && !extraH;
   const theta = aligned ? (((w >= d) === (aspect < 1)) ? Math.PI / 2 : 0) : Math.PI / 5;
   if (aligned) phi = THREE.MathUtils.degToRad(35);
+  const split = !document.body.classList.contains('sun-phone') && !document.body.classList.contains('edit-mode')
+    && matchMedia('(min-width: 1000px) and (min-height: 601px)').matches;
+  const column = THREE.MathUtils.clamp(innerWidth * 0.21, 252, 324);
+  const horizontalFill = split ? 1 - 2 * (column + 44) / innerWidth : 0.88;
   const verticalFill = aligned ? (aspect < 1 ? 0.72 : 0.66) : 0.88;
   const direction = new THREE.Vector3().setFromSpherical(new THREE.Spherical(1, phi, theta));
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
@@ -313,7 +317,7 @@ export function framingDistanceForBounds(b, extraH = 0, height = floorFramingHei
   for (const x of [-w / 2, w / 2]) for (const y of [-h / 2, h / 2]) for (const z of [-d / 2, d / 2]) {
     const corner = new THREE.Vector3(x, y, z);
     const depth = corner.dot(direction);
-    dist = Math.max(dist, depth + Math.abs(corner.dot(right)) / (Math.tan(hFov / 2) * 0.88),
+    dist = Math.max(dist, depth + Math.abs(corner.dot(right)) / (Math.tan(hFov / 2) * horizontalFill),
       depth + Math.abs(corner.dot(up)) / (Math.tan(vFov / 2) * verticalFill));
   }
   const sph = new THREE.Spherical(dist, phi, theta);
