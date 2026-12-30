@@ -57,3 +57,21 @@ body.sun-phone #sun-heading[aria-pressed="true"] svg { color: var(--accent); }
 body.edit-mode #mode-tabs #sun-kiosk,
 body.sun-kiosk #mode-tabs #btn-edit-toggle { display: none !important; }
 body.proposal-ui.sun-kiosk.workspace-ready #mode-tabs { width: min(366px, calc(100vw - 24px)); }
+
+body.sun-kiosk #mode-tabs {
+  transition: opacity .24s ease, translate .24s ease, visibility .24s;
+  background: #14242cb0;
+}
+body.sun-kiosk.sun-idle #mode-tabs {
+  opacity: 0;
+  translate: 0 12px;
+  visibility: hidden;
+  pointer-events: none;
+}
+body.sun-kiosk.sun-idle { --sun-tools: hidden; }
+body.sun-kiosk.sun-idle #scene-tag-controls:not(:focus-within):not(:has(#label-style-menu:not([hidden]))) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.sun-kiosk #mode-tabs { transition: none; }
+}

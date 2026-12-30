@@ -5,9 +5,28 @@ export function setupKiosk() {
   const page = document.documentElement;
   let localOnly = false;
 
+  const dock = document.getElementById('mode-tabs');
+  let timer;
+  function reveal() {
+    clearTimeout(timer);
+    document.body.classList.remove('sun-idle');
+    if (!document.body.classList.contains('sun-kiosk')) return;
+    timer = setTimeout(() => {
+      if (dock.matches(':has(:active)')) return;
+      document.body.classList.add('sun-idle');
+    }, 4000);
+  }
+  // Capture taps even when the scene consumes the pointer event.
+  window.addEventListener('pointerdown', reveal, true);
+  window.addEventListener('keydown', reveal, true);
+  dock.addEventListener('focusin', reveal);
+  dock.addEventListener('pointerup', reveal);
+
   function sync() {
     const active = localOnly || document.fullscreenElement === page;
     document.body.classList.toggle('sun-kiosk', active);
+    reveal();
+    window.dispatchEvent(new Event('sun-kiosk-change'));
     button.setAttribute('aria-pressed', String(active));
     button.title = active ? '退出大屏模式' : '开启大屏模式';
   }

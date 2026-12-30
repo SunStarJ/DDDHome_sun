@@ -186,6 +186,44 @@ export function mountOverview(root, place) {
       @media(orientation:landscape){#rail.compact + #sun-quick{left:50%}}
     `;
   }
+  function applyKiosk() {
+    rail.classList.toggle('kiosk', document.body.classList.contains('sun-kiosk'));
+  }
+  window.addEventListener('sun-kiosk-change', applyKiosk);
+  applyKiosk();
+  css.textContent += `
+    #rail.kiosk {
+      --edge:#b5e8dd22;
+      --glass:linear-gradient(125deg,#37646242,#0c1b234d);
+      --dim:#c0d2d3;
+      text-shadow:0 1px 4px #07131b80;
+    }
+    #rail.kiosk #clock,#rail.kiosk aside,#rail.kiosk #summary.join,
+    #rail.kiosk #summary:not(.join) .panel {
+      background:var(--glass);
+      border:1px solid var(--edge);
+      border-radius:20px;
+      backdrop-filter:blur(12px);
+      box-shadow:inset 0 1px #dbfff908;
+    }
+    #rail.kiosk #clock:before {opacity:.065}
+    #rail.kiosk .who,#rail.kiosk article {background:#b8fff30a}
+    #rail.kiosk.split .tools,#rail.kiosk.split #toggleWeather {visibility:var(--sun-tools,visible)}
+    #rail.kiosk.split #weatherStack,#rail.kiosk.split #summary {
+      box-shadow:none;
+      max-height:calc(100dvh - 168px);
+      gap:18px;
+    }
+    #rail.kiosk.split #summary.join {gap:0}
+    #rail.kiosk.split #weatherStack {top:50%;translate:0 -50%}
+    #rail.kiosk.split {bottom:84px;justify-content:center}
+    #rail.kiosk.split .panel {padding-block:clamp(13px,2.25vh,26px)}
+    #rail.kiosk.split #clock,#rail.kiosk.split aside {padding-block:clamp(14px,2.65vh,32px)}
+    #rail.kiosk.split #clock #sec {bottom:clamp(14px,2.65vh,32px)}
+    #rail.kiosk.split .join .panel:first-child {border-top:0}
+    #rail.kiosk.split .join .panel {backdrop-filter:none;background:none}
+    #rail.kiosk.split .ring {background:radial-gradient(circle,#223239 58%,transparent 60%),conic-gradient(var(--color) var(--amount),#ffffff13 0)}
+  `;
   const panels = [...summary.querySelectorAll('.body')];
   function layout() {
     rail.classList.toggle('hideWeather', !!prefs.hideWeather);
@@ -233,12 +271,13 @@ export function mountOverview(root, place) {
     function arrange() {
       rail.classList.toggle('split', wide.matches);
       if (wide.matches) {
-        rail.prepend(left);
-        left.append(toggle, clock, $('aside'));
+        rail.prepend(toggle, left);
+        left.append(clock, $('aside'));
         rail.insertBefore(tools, summary);
       } else {
         $('header').insertBefore(tools, $('#fold'));
         rail.prepend(clock, $('aside'));
+        toggle.remove();
         left.remove();
       }
       layout();
