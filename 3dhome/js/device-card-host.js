@@ -22,6 +22,39 @@ export function createCardHost(dock) {
     if (dialog.open) document.dispatchEvent(new Event('workspacelayoutchange'));
   }).observe(dialog);
   const dismiss = () => { if (active) byId(cards[active.id][2]).click(); };
+  // Only user input extends the deadline. HA state refreshes also redraw cards.
+  const held = new Set();
+  let idleTimer;
+  function resetIdle() {
+    clearTimeout(idleTimer);
+    if (!active || held.size) return;
+    idleTimer = setTimeout(() => {
+      if (!active || !dialog.open || held.size) return;
+      if (document.querySelector('dialog:modal') ||
+          (CSS.supports('selector(select:open)') && dialog.querySelector('select:open'))) {
+        resetIdle();
+        return;
+      }
+      origin = null;
+      dismiss();
+    }, 15000);
+  }
+  dialog.addEventListener('pointerdown', event => {
+    held.add(event.pointerId);
+    resetIdle();
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) {
+    window.addEventListener(type, event => {
+      if (held.delete(event.pointerId)) resetIdle();
+    }, true);
+  }
+  window.addEventListener('blur', () => {
+    if (held.size) { held.clear(); resetIdle(); }
+  });
+  for (const type of ['click', 'input', 'change', 'keydown', 'wheel', 'scroll', 'focusin']) {
+    dialog.addEventListener(type, resetIdle, { capture: true, passive: true });
+  }
+
   function restoreDeck(previous) {
     const handle = byId('room-deck-handle');
     if (!previous || !handle || handle.hidden || state.editMode || state.showAllFloors || state.viewMode !== '3d' ||
@@ -92,6 +125,8 @@ export function createCardHost(dock) {
       }
     }
     active = next;
+    held.clear();
+    resetIdle();
     if (!next) return false;
     const [title, status, close] = cards[next.id];
     dialog.setAttribute('aria-labelledby', title);

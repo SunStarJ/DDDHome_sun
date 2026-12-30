@@ -75,3 +75,6 @@ body.sun-kiosk.sun-idle #scene-tag-controls:not(:focus-within):not(:has(#label-s
 @media (prefers-reduced-motion: reduce) {
   body.sun-kiosk #mode-tabs { transition: none; }
 }
+
+/* The device dialog owns the left edge while open. Keep the saved fold state. */
+body:has(#device-card-dialog[open]) #ddd-climate { --sun-device-cover: hidden; }

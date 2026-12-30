@@ -215,7 +215,10 @@ export function mountOverview(root, place) {
     }
     #rail.floating #clock:before {opacity:.065}
     #rail.floating .who,#rail.floating article {background:#b8fff30a}
-    #rail.floating.split .tools,#rail.floating.split #toggleWeather {visibility:var(--sun-tools,visible)}
+    #rail.floating.split .tools {visibility:var(--sun-tools,visible)}
+    @media(max-width:1100px){#notices{visibility:var(--sun-device-cover,visible)}}
+    #rail.split #toggleWeather {visibility:var(--sun-device-cover,var(--sun-tools,visible))}
+    #rail.split #weatherStack,#rail:not(.split),#sun-quick {visibility:var(--sun-device-cover,visible)}
     /* Anchor content at the corners. The empty space still belongs to the scene. */
     #rail.floating.split {bottom:var(--gap);max-height:none}
     #rail.floating.split #weatherStack,#rail.floating.split #summary {
@@ -238,7 +241,8 @@ export function mountOverview(root, place) {
     #rail.floating.split #summary .who {background:none;border:0;padding:4px 0}
     #rail.floating.split #summary.join .panel:last-child {border-top:1px solid var(--edge);padding-top:16px}
     #rail.floating.split #summary:not(.join) .panel:last-child {margin-top:auto}
-    #rail.floating.split #summary .row button,#rail.floating.split #fold {visibility:var(--sun-tools,visible)}
+    #rail.floating.split #summary .row button {visibility:var(--sun-tools,visible)}
+    #rail.floating.split #fold {visibility:var(--sun-device-cover,var(--sun-tools,visible))}
     #rail.floating.split #summary .row h3 {font-size:12px;color:#a4c4c5}
     #rail.floating.split #summary .body {margin-top:6px}
     @media(max-height:700px){
