@@ -1,7 +1,7 @@
 /** Node.js HTTP/static/SQLite server. Importing this module does not open user data. */
 import { createServer } from 'node:http';
 import { createReadStream, realpathSync } from 'node:fs';
-import { realpath, stat } from 'node:fs/promises';
+import { realpath, stat, readFile } from 'node:fs/promises';
 import { timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import path from 'node:path';
@@ -22,11 +22,21 @@ class HttpError extends Error {
 const unmap = address => address?.startsWith('::ffff:') ? address.slice(7) : address;
 const loopback = address => { const value = unmap(address); return value === '::1' || isIP(value || '') === 4 && value.startsWith('127.'); };
 
-export function authorizeRequest(req, { password = '', username = '3dhome', familyPassword = '', addonIngress = false, peerAddress } = {}) {
+export function authorizeRequest(req, { password = '', username = '3dhome', familyPassword = '', addonIngress = false, displayUserId, peerAddress } = {}) {
   let family = false;
   const peer = unmap(peerAddress ? peerAddress(req) : req.socket.remoteAddress);
   if (addonIngress) {
     if (peer !== '172.30.32.2') throw new HttpError(403, 'Use Home Assistant ingress');
+    // Supervisor strips client-supplied identity headers and supplies the HA session identity.
+    if (displayUserId !== undefined) {
+      const id = req.headers['x-remote-user-id'];
+      const groups = (req.headers['x-remote-user-groups'] || '').split(',').map(s => s.trim());
+      if (!id) throw new HttpError(403, 'Ingress identity required');
+      if (!groups.includes('system-admin')) {
+        if (!displayUserId || id !== displayUserId) throw new HttpError(403, 'No display access');
+        family = true;
+      }
+    }
   } else if (password) {
     const actual = Buffer.from(req.headers.authorization || '');
     const matches = (user, secret) => {
@@ -133,7 +143,7 @@ export function createHomeServer(options = {}) {
   // Match fs.promises.realpath's native canonicalization, including Windows
   // short (8.3) user/temp paths, before enforcing the containment boundary.
   const root = realpathSync.native(options.root || ROOT);
-  const config = { host: options.host || '127.0.0.1', password: options.password || '', username: options.username || '3dhome', addonIngress: options.addonIngress === true, peerAddress: options.peerAddress };
+  const config = { host: options.host || '127.0.0.1', password: options.password || '', username: options.username || '3dhome', addonIngress: options.addonIngress === true, displayUserId: options.displayUserId, peerAddress: options.peerAddress };
   if (options.familyPassword) {
     if (!config.password || config.addonIngress || config.username === 'family' || options.familyPassword === config.password)
       throw new Error('Family login requires a standalone server and distinct admin credentials');
@@ -153,9 +163,10 @@ export function createHomeServer(options = {}) {
       const family = authorizeRequest(req, config);
       if (family && pathname.startsWith('/api/')) {
         if (!['GET','HEAD'].includes(method)) throw new HttpError(403, 'Control-only account');
-        if (pathname === '/api/layout') return sendJson(req, res, 200, { ...store.loadLayout(), controlOnly: true });
+        if (pathname === '/api/layout') return sendJson(req, res, 200, { ...store.loadLayout(), controlOnly: true, wallDisplay: config.addonIngress });
         if (pathname === '/api/preferences') return sendJson(req, res, 200, { guided: true });
         if (pathname === '/api/settings') {
+          if (config.addonIngress) return sendJson(req, res, 200, { managed: true, wallUser: config.displayUserId });
           const { haUrl } = store.loadSettings();
           return sendJson(req, res, 200, { haUrl, token: options.familyHaToken || '', autoConnect: !!options.familyHaToken });
         }
@@ -208,7 +219,7 @@ export function createHomeServer(options = {}) {
         if (method === 'PUT') return sendJson(req, res, 200, store.saveSettings(await readJson(req)));
         throw new HttpError(405, 'Method not allowed');
       }
-      if (pathname === '/api/health' && ['GET', 'HEAD'].includes(method)) return sendJson(req, res, 200, { ok: true, sqlite: path.basename(store.dbPath) });
+      if (pathname === '/api/health' && ['GET', 'HEAD'].includes(method)) return sendJson(req, res, 200, { ok: true, sqlite: path.basename(store.dbPath), ingressAdmin: !!req.headers['x-remote-user-id'] && (req.headers['x-remote-user-groups'] || '').split(',').map(s => s.trim()).includes('system-admin') });
       if (!['GET', 'HEAD'].includes(method)) throw new HttpError(404, 'Not Found');
       await serveStatic(req, res, pathname, root);
     } catch (error) {
@@ -224,7 +235,7 @@ export function createHomeServer(options = {}) {
   });
   server.on('clientError', (_error, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
   const stopBridge = config.addonIngress && attachHaBridge(server, {
-    authorize: req => authorizeRequest(req, config),
+    authorize: req => { if (authorizeRequest(req, config)) throw new HttpError(403, 'Use your HA session'); },
     token: options.supervisorToken,
     connect: options.connectCore,
   });
@@ -247,7 +258,12 @@ export function listenOptions(env) {
 
 async function main() {
   const { host, port } = listenOptions(process.env);
-  const app = createHomeServer({ host, dbPath: process.env.DB_PATH, dataDir: process.env.DATA_DIR, password: process.env.APP_PASSWORD,
+  let displayUserId;
+  if (process.env.WALL_DISPLAY === '1') {
+    const options = JSON.parse(await readFile('/data/options.json', 'utf8'));
+    displayUserId = options.display_user_id || '';
+  }
+  const app = createHomeServer({ host, displayUserId, dbPath: process.env.DB_PATH, dataDir: process.env.DATA_DIR, password: process.env.APP_PASSWORD,
     username: process.env.APP_USER, addonIngress: process.env.ADDON_INGRESS === '1',
     supervisorToken: process.env.SUPERVISOR_TOKEN,
     familyPassword: process.env.APP_FAMILY_PASSWORD, familyHaToken: process.env.FAMILY_HA_TOKEN });

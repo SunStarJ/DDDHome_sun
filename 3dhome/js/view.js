@@ -27,10 +27,10 @@ const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAg
 const lockKey = 'sun-phone-heading';
 let locked = true;
 try { locked = localStorage.getItem(lockKey) !== 'free'; } catch {}
-const followPhone = () => phone && locked && !state.editMode && !state.showAllFloors && state.viewMode === '3d';
+const followPhone = () => phone && !state.wallDisplay && locked && !state.editMode && !state.showAllFloors && state.viewMode === '3d';
 
 export function setupPhoneHeading() {
-  if (!phone) return;
+  if (!phone || state.wallDisplay) return;
   document.body.classList.add('sun-phone');
   const button = document.getElementById('sun-heading');
   const sync = () => {

@@ -667,7 +667,7 @@ async function bootLayout() {
   syncAreaList();
   syncViewUi();
   setupPhoneHeading();
-  setupKiosk();
+  setupKiosk(state.wallDisplay);
   apply3dOrbitSettings();
   fitCameraToLayout();
   updateFloorBadge();

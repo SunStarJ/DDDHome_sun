@@ -1,5 +1,5 @@
 name: DDDHome Sun
-version: "1.0.18"
+version: "1.0.19"
 slug: 3dhome_sun
 description: 3D floor-plan editor and smart-home dashboard
 url: https://github.com/SunStarJ/DDDHome_sun
@@ -18,4 +18,5 @@ panel_title: DDDHome Sun
 environment:
   ADDON_INGRESS: "1"
 options: {}
-schema: {}
+schema:
+  display_user_id: str?

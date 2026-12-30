@@ -72,8 +72,59 @@ export class HomeAssistantClient {
     this._open();
   }
 
-  connectManaged() {
+  // Ingress wall displays operate through the signed-in Companion user.
+  // Never pass its credentials to the add-on or use the supervisor bridge.
+  connectWall(userId) {
+    this.managed = true;
+    const current = () => {
+      const hass = window.parent.document.querySelector('home-assistant')?.hass;
+      if (!hass || hass.user?.id !== userId || hass.user.is_admin) throw new Error('请使用指定的大屏账户');
+      return hass;
+    };
+    let hass;
+    try { hass = current(); } catch (error) {
+      this._setStatus('error', error.message);
+      return;
+    }
+    const connection = hass.connection;
+    let unsubscribe;
+    const session = this.ws = {
+      close: () => {
+        unsubscribe?.();
+        connection.removeEventListener('ready', reload);
+        connection.removeEventListener('disconnected', offline);
+        if (this.ws === session) this.ws = null;
+      },
+      request: async payload => {
+        const active = current();
+        if (payload.type !== 'subscribe_events') return active.callWS(payload);
+        const off = await active.connection.subscribeEvents(event => {
+          if (this.ws === session) this._handleMessage({ type: 'event', event });
+        }, 'state_changed');
+        if (this.ws !== session) off();
+        else unsubscribe = off;
+      },
+    };
+    const offline = () => this._setStatus('disconnected');
+    const reload = () => this.connectManaged(userId);
+    connection.addEventListener('ready', reload);
+    connection.addEventListener('disconnected', offline);
+    this._bootstrap(hass.config?.version);
+    // Only the designated account can set its own personal HA landing panel.
+    const panel = window.parent.location.pathname.split('/')[1];
+    if (/^[a-z0-9]+_3dhome_sun$/.test(panel) && hass.panels?.[panel]) {
+      hass.callWS({ type: 'frontend/get_user_data', key: 'core' }).then(({ value }) => {
+        if (this.ws !== session || value?.default_panel === panel) return;
+        return current().callWS({ type: 'frontend/set_user_data', key: 'core',
+          value: { ...value, default_panel: panel } });
+      }).catch(() => console.warn('无法保存大屏个人首页'));
+    }
+  }
+
+  connectManaged(wallUser = this.wallUser) {
+    this.wallUser = wallUser;
     this.disconnect(false);
+    if (wallUser) return this.connectWall(wallUser);
     const url = new URL('./api/ha/websocket', document.baseURI);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     this.managed = true;
@@ -272,6 +323,7 @@ export class HomeAssistantClient {
   }
 
   send(payload) {
+    if (this.ws?.request) return this.ws.request(payload);
     return new Promise((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
         reject(new Error("未连接到 Home Assistant"));

@@ -1,9 +1,9 @@
 import { toast } from './utils.js';
 
-export function setupKiosk() {
+export function setupKiosk(wallDisplay = false) {
   const button = document.getElementById('sun-kiosk');
   const page = document.documentElement;
-  let localOnly = false;
+  let localOnly = wallDisplay;
 
   const dock = document.getElementById('mode-tabs');
   let timer;
@@ -25,6 +25,9 @@ export function setupKiosk() {
   function sync() {
     const active = localOnly || document.fullscreenElement === page;
     document.body.classList.toggle('sun-kiosk', active);
+    if (wallDisplay && window.parent !== window) {
+      window.parent.dispatchEvent(new CustomEvent('hass-kiosk-mode', { detail: { enable: active } }));
+    }
     reveal();
     window.dispatchEvent(new Event('sun-kiosk-change'));
     button.setAttribute('aria-pressed', String(active));
@@ -54,6 +57,11 @@ export function setupKiosk() {
     }
     sync();
   };
+  if (wallDisplay && window.parent !== window) {
+    window.addEventListener('pagehide', () => {
+      window.parent.dispatchEvent(new CustomEvent('hass-kiosk-mode', { detail: { enable: false } }));
+    });
+  }
   document.addEventListener('fullscreenchange', sync);
   window.addEventListener('keydown', (event) => {
     if (localOnly && event.key === 'Escape') {

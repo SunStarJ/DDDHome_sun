@@ -61,7 +61,7 @@ export async function hydrateSettingsFromSqlite() {
     for (const item of document.querySelectorAll('[data-ha-manual]')) item.hidden = true;
     $('ha-managed').hidden = false;
     restoreHaSettingsInputs();
-    ha.connectManaged();
+    ha.connectManaged(remote.wallUser);
     return true;
   }
   if (previousWrite !== haSettingsWrite) return false;

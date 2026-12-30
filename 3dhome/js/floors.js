@@ -1303,6 +1303,7 @@ export async function tryLoadLayout() {
   savedScene = null;
   const layout = await loadLayoutFromSqlite();
   state.controlOnly = layout.controlOnly === true;
+  state.wallDisplay = state.controlOnly && layout.wallDisplay === true;
   state.familyMode = state.controlOnly || new URLSearchParams(location.search).get('mode') === 'family';
   document.body.classList.toggle('family-mode', state.familyMode);
   // A fresh or explicitly reset database has no saved timestamp. Its revision
