@@ -683,7 +683,8 @@ async function bootLayout() {
   setInterval(autoSave, 30_000);
 }
 
-void bootLayout().catch(() => window.appLoading?.fail());
+import { mountClimate } from './sun-climate.js';
+void bootLayout().then(() => { try { mountClimate(); } catch (error) { console.warn('Climate overlay unavailable',error); } }).catch(() => window.appLoading?.fail());
 
 async function rememberPreference(key, value) {
   if (state.controlOnly) return;

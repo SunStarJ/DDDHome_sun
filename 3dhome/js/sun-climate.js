@@ -1,0 +1,260 @@
+import { state } from './state.js';
+import { ha } from './devices-panel.js';
+import { zoneReadings } from './zone-environment.js';
+import * as scene from './scene.js';
+
+// The outdoor group is a display area, not an extra physical room.
+export function mountClimate() {
+  if (document.getElementById('ddd-climate')) return;
+  const host = document.createElement('div');
+  host.id = 'ddd-climate';
+  host.style.cssText =
+    'position:fixed;top:84px;right:24px;z-index:65;width:max-content;max-width:calc(100vw - 16px);pointer-events:none';
+  const root = host.attachShadow({ mode: 'open' });
+
+  root.innerHTML = `<style>
+*{box-sizing:border-box}aside{font:13px/1.4 "Microsoft YaHei",sans-serif;color:#edf6f7;width:258px;padding:13px 16px;background:radial-gradient(ellipse at 0% 15%,#27504c88,transparent 68%),#142127ee;box-shadow:0 8px 24px #0003;border:1px solid #68858461;border-radius:17px;backdrop-filter:blur(15px);user-select:none}
+header,main,footer,article{display:flex;align-items:center}header{gap:6px;color:#99e4cd;font-weight:bold}header span{margin-right:auto}button{background:transparent;padding:1px 5px;font-size:17px;color:#9fbcb8;cursor:pointer;border:0;pointer-events:auto;touch-action:none}#drag{cursor:grab}
+main{gap:10px;margin:5px 0 8px}main b{font:500 36px/1.25 system-ui;letter-spacing:-1px}main div{display:grid;gap:2px}small{color:#acbfbe;font-size:12px}svg{width:54px;height:54px;overflow:visible}article{background:#82dfc014;color:#a3ebd2;border-radius:9px;padding:7px 9px;font-size:12px;gap:7px}footer{justify-content:space-between;margin-top:10px;font-size:12px;color:#ccd9db}
+aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){display:none}
+@media(max-width:740px),(max-height:610px){aside{width:210px;padding:8px 10px}main b{font-size:25px}svg{width:38px;height:38px}footer{font-size:11px}}
+</style><aside><header><button id="drag" title="拖动天气卡，双击复位">⠿</button><span>室外</span><button id="fold" title="收起或展开">−</button></header>
+<main><svg viewBox="0 0 64 64" fill="none" stroke="#9ee7d5" stroke-width="2.5" stroke-linecap="round"></svg><b></b><div><strong></strong><small></small></div></main>
+<article></article><small id="vis"></small><footer><span></span><span></span></footer></aside>`;
+  const pins = document.createElement('div');
+  document.body.append(pins);
+  const pinRoot = pins.attachShadow({ mode: 'open' });
+  pinRoot.innerHTML = `<style>div{position:fixed;top:0;left:0;pointer-events:none;z-index:12;text-align:center;font:600 14px/1.35 system-ui;color:#fff;white-space:nowrap;padding:5px 10px;border-radius:12px;background:#0d1e24e8;border:1px solid #8bdec44a;box-shadow:0 3px 9px #0003}span{display:block;color:#c2d7d7;font:11px/1.4 "Microsoft YaHei",sans-serif}i{color:#8ee4c6;font:500 12px system-ui;margin-left:7px}@media(max-width:800px){div{font-size:11px;padding:3px 5px}i{font-size:10px;margin-left:3px}}</style>`;
+  const nodes = new Map();
+  const style = document.createElement('style');
+
+  function syncDeck(outside, indoor) {
+    const rules = [];
+    const suppress = (selector) => rules.push('body.ddd-float ' + selector + '{display:none!important}');
+    for (const zone of indoor) {
+      const selector = '#room-deck section[data-room="' + CSS.escape(zone.name) + '"]';
+      suppress(selector + ' h2 small');
+      suppress(selector + ' .zone-readings :is([data-reading="temperature"],[data-reading="humidity"])');
+      suppress(
+        selector +
+          ' .zone-readings:not(:has([data-reading]:not([data-reading="temperature"],[data-reading="humidity"])))',
+      );
+    }
+    const hidden = [];
+    for (const d of state.devices) {
+      const metric = d.metricBindings;
+      if (
+        (outside &&
+          d.zoneId === outside.id &&
+          /_(forecast_minutely|wind_speed|warning|visibility)$/.test(d.entityId)) ||
+        (d.modelId === 'climate-sensor-white' &&
+          metric &&
+          indoor.some(
+            (z) =>
+              z.environment.temperature === metric.temperature && z.environment.humidity === metric.humidity,
+          ))
+      ) {
+        const id = CSS.escape(d.id);
+        hidden.push('[data-device="' + id + '"]');
+        suppress(':is(.device-label,.device-label-leader)[data-id="' + id + '"]');
+        suppress('.label-guide[data-label-id="' + id + '"]');
+      }
+    }
+    if (hidden.length) {
+      const sel = ':is(' + hidden.join(',') + ')';
+      suppress('#room-deck ' + sel);
+      suppress('#room-deck section:has(' + sel + '):not(:has(.room-tile:not(' + sel + ')))');
+    }
+    if (outside) suppress('#room-deck section[data-room="' + CSS.escape(outside.name) + '"] .zone-readings');
+    const css = rules.join('\n');
+    if (style.textContent !== css) style.textContent = css;
+  }
+
+  document.head.append(style);
+  document.body.append(host);
+  const drag = root.querySelector('#drag'),
+    fold = root.querySelector('#fold'),
+    aside = root.querySelector('aside');
+  let pos = null,
+    down,
+    last = '',
+    collapsed = innerWidth < 740;
+  const key = 'ddd-sun-weather-v1';
+  try {
+    ({ pos, collapsed } = JSON.parse(localStorage.getItem(key)) || {
+      pos: null,
+      collapsed: innerWidth < 740,
+    });
+  } catch {}
+  function save() {
+    try {
+      localStorage.setItem(key, JSON.stringify({ pos, collapsed }));
+    } catch {}
+  }
+  function place() {
+    aside.classList.toggle('fold', collapsed);
+    fold.textContent = collapsed ? '温湿度 ＋' : '−';
+    host.style.left = pos ? Math.max(8, Math.min(pos.x, innerWidth - host.offsetWidth - 8)) + 'px' : 'auto';
+    host.style.right = pos ? 'auto' : innerWidth < 740 ? '8px' : '24px';
+    host.style.top = Math.max(8, Math.min(pos?.y ?? 84, innerHeight - host.offsetHeight - 8)) + 'px';
+  }
+  fold.onclick = () => {
+    collapsed = !collapsed;
+    render();
+    save();
+  };
+  drag.onpointerdown = (e) => {
+    e.stopPropagation();
+    drag.setPointerCapture(e.pointerId);
+    down = [e.clientX - host.offsetLeft, e.clientY - host.offsetTop];
+  };
+  drag.onpointermove = (e) => {
+    if (down) {
+      pos = { x: e.clientX - down[0], y: e.clientY - down[1] };
+      place();
+    }
+  };
+  drag.onlostpointercapture = () => {
+    down = null;
+    save();
+  };
+  drag.ondblclick = () => {
+    pos = null;
+    place();
+    save();
+  };
+  window.addEventListener('resize', place);
+  const $ = (s) => root.querySelector(s);
+  const symbols = {
+    sunny: '晴',
+    'clear-night': '晴夜',
+    cloudy: '阴',
+    partlycloudy: '多云',
+    rainy: '雨',
+    pouring: '大雨',
+    fog: '雾',
+    snowy: '雪',
+    windy: '有风',
+    lightning: '雷电',
+    'lightning-rainy': '雷雨',
+    hail: '冰雹',
+    'snowy-rainy': '雨夹雪',
+    'windy-variant': '多风',
+  };
+  function render() {
+    const zones = state.zones || [],
+      outside = zones.find((z) => /室外|户外/.test(z.name) && z.environment?.temperature);
+    const indoor = zones.filter((z) => z !== outside && z.environment?.temperature && z.environment.humidity);
+    const prefix = outside?.environment.temperature.replace(/^sensor\./, '').replace(/_temperature$/, '');
+    const match = (key) =>
+      state.devices.find((d) => d.zoneId === outside?.id && d.entityId?.endsWith('_' + key))?.entityId;
+    const active =
+      (!!outside || indoor.length > 0) &&
+      !state.editMode &&
+      !state.showAllFloors &&
+      !document.body.classList.contains('app-loading');
+    host.hidden = !active || !outside;
+    pins.hidden = !active;
+    document.body.classList.toggle('ddd-float', active);
+    if (!active) {
+      prev = '';
+      return;
+    }
+    const read = (id) => {
+      const s = ha.ready && ha.status === 'connected' && ha.getState(id);
+      return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : null;
+    };
+    syncDeck(outside, indoor);
+    const val = (k) => read(outside?.environment[k] || match(k) || 'sensor.' + prefix + '_' + k);
+    const temp = val('temperature'),
+      rh = val('humidity'),
+      pm = val('pm25'),
+      wind = val('wind_speed'),
+      weather = read('weather.' + prefix),
+      warn = read(match('warning') || 'binary_sensor.' + prefix + '_warning');
+    const visibility = val('visibility');
+    root.querySelector('#vis').textContent = visibility == null ? '' : '能见度 ' + Number(visibility) + ' km';
+    const t = temp == null ? '—' : Math.round(Number(temp) * 10) / 10 + '°';
+    $('header span').textContent = (outside?.name || '室外') + (collapsed ? '  ' + t : '');
+    $('main b').textContent = t;
+    $('main strong').textContent = symbols[weather] || (temp == null ? '离线' : '室外实况');
+    $('main small').textContent = '湿度 ' + (rh == null ? '—' : Number(rh) + '%');
+    $('article').textContent =
+      warn === 'on' ? '⚠ 气象预警已发布' : val('forecast_minutely') || '短时预报暂无数据';
+    $('article').style.color = warn === 'on' ? '#ffbd82' : '';
+    $('footer span').textContent = '风速 ' + (wind === null ? '—' : Number(wind) + ' km/h');
+    $('footer span:last-child').textContent = 'PM2.5  ' + (pm === null ? '—' : Number(pm) + ' μg/m³');
+    if (last !== weather || !$('svg').childNodes.length) {
+      last = weather;
+      const sun =
+        '<g stroke="#ffda8b"><circle cx="25" cy="24" r="12" fill="#f9c36033"/><path d="M25 3v5m0 32v5M4 24h5m32 0h5M10 9l4 4m22 22 4 4M10 39l4-4M36 13l4-4"/></g>';
+      const cloud = '<path fill="#27464c" d="M18 49a10 10 0 0 1 0-20 16 16 0 0 1 31 3 9 9 0 0 1 0 17Z"/>';
+      $('svg').innerHTML =
+        weather === 'clear-night'
+          ? '<path fill="#87aabd44" d="M42 10A22 22 0 1 0 55 46 23 23 0 0 1 42 10Z"/>'
+          : weather === 'sunny'
+            ? '<g transform="translate(6 7)">' + sun + '</g>'
+            : !weather
+              ? '<path d="M6 25h28a8 8 0 1 0-8-8M6 34h44a7 7 0 1 0-7-7M12 43h24a7 7 0 1 1-7 7"/>'
+              : (weather === 'partlycloudy' ? sun : '') +
+                cloud +
+                (/rain|pour/.test(weather) ? '<path d="M20 54l-3 6m16-6-3 6m16-6-3 6"/>' : '');
+    }
+    for (const [id, el] of nodes)
+      if (!indoor.some((z) => z.id === id)) {
+        el.remove();
+        nodes.delete(id);
+        prev = '';
+      }
+    for (const z of indoor) {
+      let el = nodes.get(z.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.innerHTML = '<span></span><b></b><i></i>';
+        pinRoot.append(el);
+        nodes.set(z.id, el);
+      }
+      const entries = zoneReadings(z, ha),
+        get = (k) => entries.find((e) => e.key === k)?.text || '—';
+      el.querySelector('span').textContent = z.name;
+      el.querySelector('b').textContent = get('temperature');
+      el.querySelector('i').textContent = get('humidity') === get('temperature') ? '' : get('humidity');
+      if (el.center?.[0] !== z.x || el.center?.[2] !== z.z) prev = '';
+      el.center = [z.x, 0.55, z.z];
+    }
+    place();
+  }
+  let vec = scene.camera.position.clone(),
+    prev = '';
+  function project() {
+    if (!host.isConnected) return;
+    requestAnimationFrame(project);
+    if (pins.hidden || document.hidden || !nodes.size) return;
+    const box = scene.canvas.getBoundingClientRect(),
+      key = [
+        ...scene.camera.matrixWorldInverse.elements,
+        ...scene.camera.projectionMatrix.elements,
+        box.x,
+        box.y,
+        box.width,
+        box.height,
+        nodes.size,
+        state.currentMode,
+      ].join(',');
+    if (prev === key) return;
+    prev = key;
+    for (const el of nodes.values()) {
+      vec.set(...el.center).project(scene.camera);
+      el.hidden = Math.abs(vec.z) > 1 || Math.abs(vec.x) > 0.95 || Math.abs(vec.y) > 0.93;
+      el.style.transform =
+        'translate(' +
+        Math.round(box.x + ((vec.x + 1) * box.width) / 2) +
+        'px,' +
+        Math.round(box.y + ((1 - vec.y) * box.height) / 2) +
+        'px) translate(-50%,-50%)';
+    }
+  }
+  render();
+  project();
+  setInterval(render, 1200);
+}
