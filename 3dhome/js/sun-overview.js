@@ -221,7 +221,8 @@ export function mountOverview(root, place) {
       flex:none;pointer-events:auto;backdrop-filter:none;
       background:none;border:none;box-shadow:none;border-radius:0;padding:8px;
     }
-    #rail.floating.split #clock:before,#rail.floating.split #dial {display:none}
+    #rail.floating.split #clock:before {display:none}
+    #rail.floating.split #dial {top:0;right:6px}
     #rail.floating.split #clock time {font-weight:600;line-height:1.06}
     #rail.floating.split #clock #sec {bottom:8px;right:10px}
     #rail.floating.split aside,#rail.floating.split .panel:nth-child(2) {margin-top:auto}
