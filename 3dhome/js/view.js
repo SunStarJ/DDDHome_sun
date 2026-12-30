@@ -301,7 +301,11 @@ export function framingDistanceForBounds(b, extraH = 0, height = floorFramingHei
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
   // In portrait the long axis should project along screen Y, in landscape along X.
   const aligned = followPhone() && !extraH;
-  const theta = aligned ? (((w >= d) === (aspect < 1)) ? Math.PI / 2 : 0) : Math.PI / 5;
+  const desktopPreview = !extraH && !document.body.classList.contains('sun-phone')
+    && !document.body.classList.contains('edit-mode');
+  const heading = desktopPreview ? THREE.MathUtils.degToRad(-32) : Math.PI / 5;
+  if (desktopPreview && phi === ORBIT_PHI) phi = THREE.MathUtils.degToRad(34);
+  const theta = aligned ? (((w >= d) === (aspect < 1)) ? Math.PI / 2 : 0) : heading;
   if (aligned) phi = THREE.MathUtils.degToRad(35);
   const split = !document.body.classList.contains('sun-phone') && !document.body.classList.contains('edit-mode')
     && matchMedia('(min-width: 1000px) and (min-height: 601px)').matches;
