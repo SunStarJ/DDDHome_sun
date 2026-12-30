@@ -1,3 +1,4 @@
+import { mountAlerts } from './sun-alerts.js';
 import { mountOverview } from './sun-overview.js';
 import { state } from './state.js';
 import { ha } from './devices-panel.js';
@@ -142,6 +143,7 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
     'snowy-rainy': '雨夹雪',
     'windy-variant': '多风',
   };
+  const alerts = mountAlerts(root);
   function render() {
     const zones = state.zones || [],
       outside = zones.find((z) => /室外|户外/.test(z.name) && z.environment?.temperature);
@@ -155,6 +157,7 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
       !state.showAllFloors &&
       !document.body.classList.contains('app-loading');
     host.hidden = !active || !outside;
+    alerts(active && ha.ready && ha.status === 'connected' ? ha.states : null);
     pins.hidden = !active || state.currentMode !== 'env';
     document.body.classList.toggle('ddd-float', active);
     if (!active) {

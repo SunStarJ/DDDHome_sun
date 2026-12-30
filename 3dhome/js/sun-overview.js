@@ -1,3 +1,4 @@
+import { gridRows } from './sun-alerts.js';
 import { ha } from './devices-panel.js';
 
 const paths = {
@@ -134,6 +135,13 @@ export function mountOverview(root, place) {
  }
 `;
   root.append(css);
+  css.textContent += `
+    #rail .grid-power{margin-top:10px;border-top:1px solid var(--edge);padding-top:7px;font-size:11px}
+    #rail .grid-power>div{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:4px;align-items:center;text-align:right;padding:2px 0}
+    #rail .grid-power b{font:500 12px system-ui;color:#f4cf98;display:flex;align-items:center;gap:2px}
+    #rail .grid-power small{display:block;font-size:10px}
+    #rail .grid-power span{min-width:0;overflow-wrap:anywhere}
+  `;
   const rail = document.createElement('div');
   rail.id = 'rail';
   const summary = document.createElement('div');
@@ -435,6 +443,10 @@ export function mountOverview(root, place) {
       ? Math.floor(seconds / 86400) + ' 天 ' + Math.floor((seconds % 86400) / 3600) + ' 小时'
       : '—';
     const router = find(/_connected_device_number_p_2_3$/) || find(/_connected_device_number$/);
+    const accounts = gridRows(ha.states, now);
+    const gridPower = accounts.length ? '<div class="grid-power">' + accounts.map(a =>
+      `<div><b>${icon('bolt')}${a.tail}</b><span><small>昨日·度</small>${a.previous_daily_usage ?? '—'}</span><span><small>本月·度</small>${a.current_month_usage ?? '—'}</span><span><small>余额·元</small>${a.account_balance ?? '—'}</span></div>`
+    ).join('') + '</div>' : '';
     const meters = [
       ['CPU', cpu, '#8ce3c3'],
       ['内存', host('memory_percent'), '#8fc2fb'],
@@ -449,7 +461,7 @@ export function mountOverview(root, place) {
             return `<div><div class="ring" style="--color:${c};--amount:${Number.isFinite(n) ? Math.min(100, Math.max(n, 0)) : 0}%"><small>${label}</small><b>${Number.isFinite(n) ? n.toFixed(1) + '%' : '—'}</b></div></div>`;
           })
           .join('') +
-        `</div><div class="net"><div>${icon('wifi')}<span><small>路由器接入</small>${valid(router) ? esc(router.state) + ' 台' : '—'}</span></div><div>${icon('rack')}<span><small>服务器运行</small>${duration}</span></div></div>`,
+        `</div><div class="net"><div>${icon('wifi')}<span><small>路由器接入</small>${valid(router) ? esc(router.state) + ' 台' : '—'}</span></div><div>${icon('rack')}<span><small>服务器运行</small>${duration}</span></div></div>` + gridPower,
     );
   }
   draw();
