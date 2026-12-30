@@ -186,58 +186,58 @@ export function mountOverview(root, place) {
       @media(orientation:landscape){#rail.compact + #sun-quick{left:50%}}
     `;
   }
-  function applyKiosk() {
-    rail.classList.toggle('kiosk', document.body.classList.contains('sun-kiosk'));
+  function applyFloatingStyle() {
+    rail.classList.toggle('floating', rail.classList.contains('split') || document.body.classList.contains('sun-kiosk'));
   }
-  window.addEventListener('sun-kiosk-change', applyKiosk);
-  applyKiosk();
+  window.addEventListener('sun-kiosk-change', applyFloatingStyle);
+  applyFloatingStyle();
   css.textContent += `
-    #rail.kiosk {
+    #rail.floating {
       --edge:#b5e8dd22;
       --glass:linear-gradient(125deg,#37646242,#0c1b234d);
       --dim:#c0d2d3;
       text-shadow:0 1px 4px #07131b80;
     }
-    #rail.kiosk #clock,#rail.kiosk aside,#rail.kiosk #summary.join,
-    #rail.kiosk #summary:not(.join) .panel {
+    #rail.floating #clock,#rail.floating aside,#rail.floating #summary.join,
+    #rail.floating #summary:not(.join) .panel {
       background:var(--glass);
       border:1px solid var(--edge);
       border-radius:20px;
       backdrop-filter:blur(12px);
       box-shadow:inset 0 1px #dbfff908;
     }
-    #rail.kiosk #clock:before {opacity:.065}
-    #rail.kiosk .who,#rail.kiosk article {background:#b8fff30a}
-    #rail.kiosk.split .tools,#rail.kiosk.split #toggleWeather {visibility:var(--sun-tools,visible)}
+    #rail.floating #clock:before {opacity:.065}
+    #rail.floating .who,#rail.floating article {background:#b8fff30a}
+    #rail.floating.split .tools,#rail.floating.split #toggleWeather {visibility:var(--sun-tools,visible)}
     /* Anchor content at the corners. The empty space still belongs to the scene. */
-    #rail.kiosk.split {bottom:var(--gap);max-height:none}
-    #rail.kiosk.split #weatherStack,#rail.kiosk.split #summary {
+    #rail.floating.split {bottom:var(--gap);max-height:none}
+    #rail.floating.split #weatherStack,#rail.floating.split #summary {
       height:calc(100dvh - 84px - var(--gap));max-height:none;
       display:flex;flex-direction:column;gap:12px;pointer-events:none;
       border:0;background:none;box-shadow:none;backdrop-filter:none;border-radius:0;
     }
-    #rail.kiosk.split.compact #summary {display:none}
-    #rail.kiosk.split #weatherStack > *,#rail.kiosk.split #summary .panel,#rail.kiosk.split #summary:not(.join) .panel {
+    #rail.floating.split.compact #summary {display:none}
+    #rail.floating.split #weatherStack > *,#rail.floating.split #summary .panel,#rail.floating.split #summary:not(.join) .panel {
       flex:none;pointer-events:auto;backdrop-filter:none;
       background:none;border:none;box-shadow:none;border-radius:0;padding:8px;
     }
-    #rail.kiosk.split #clock:before,#rail.kiosk.split #dial {display:none}
-    #rail.kiosk.split #clock time {font-weight:600;line-height:1.06}
-    #rail.kiosk.split #clock #sec {bottom:8px;right:10px}
-    #rail.kiosk.split aside,#rail.kiosk.split .panel:nth-child(2) {margin-top:auto}
-    #rail.kiosk.split aside main {margin:8px 0}
-    #rail.kiosk.split aside article {padding:0;background:none}
-    #rail.kiosk.split #summary .who {background:none;border:0;padding:4px 0}
-    #rail.kiosk.split #summary.join .panel:last-child {border-top:1px solid var(--edge);padding-top:16px}
-    #rail.kiosk.split #summary:not(.join) .panel:last-child {margin-top:auto}
-    #rail.kiosk.split #summary .row button,#rail.kiosk.split #fold {visibility:var(--sun-tools,visible)}
-    #rail.kiosk.split #summary .row h3 {font-size:12px;color:#a4c4c5}
-    #rail.kiosk.split #summary .body {margin-top:6px}
+    #rail.floating.split #clock:before,#rail.floating.split #dial {display:none}
+    #rail.floating.split #clock time {font-weight:600;line-height:1.06}
+    #rail.floating.split #clock #sec {bottom:8px;right:10px}
+    #rail.floating.split aside,#rail.floating.split .panel:nth-child(2) {margin-top:auto}
+    #rail.floating.split aside main {margin:8px 0}
+    #rail.floating.split aside article {padding:0;background:none}
+    #rail.floating.split #summary .who {background:none;border:0;padding:4px 0}
+    #rail.floating.split #summary.join .panel:last-child {border-top:1px solid var(--edge);padding-top:16px}
+    #rail.floating.split #summary:not(.join) .panel:last-child {margin-top:auto}
+    #rail.floating.split #summary .row button,#rail.floating.split #fold {visibility:var(--sun-tools,visible)}
+    #rail.floating.split #summary .row h3 {font-size:12px;color:#a4c4c5}
+    #rail.floating.split #summary .body {margin-top:6px}
     @media(max-height:700px){
-      #rail.kiosk.split #summary,#rail.kiosk.split #weatherStack {gap:4px;pointer-events:auto}
-      #rail.kiosk.split #summary .panel {padding-block:4px}
+      #rail.floating.split #summary,#rail.floating.split #weatherStack {gap:4px;pointer-events:auto}
+      #rail.floating.split #summary .panel {padding-block:4px}
     }
-    #rail.kiosk.split .ring {background:radial-gradient(circle,#223239 58%,transparent 60%),conic-gradient(var(--color) var(--amount),#ffffff13 0)}
+    #rail.floating.split .ring {background:radial-gradient(circle,#223239 58%,transparent 60%),conic-gradient(var(--color) var(--amount),#ffffff13 0)}
   `;
   const panels = [...summary.querySelectorAll('.body')];
   function layout() {
@@ -285,6 +285,7 @@ export function mountOverview(root, place) {
     };
     function arrange() {
       rail.classList.toggle('split', wide.matches);
+      applyFloatingStyle();
       if (wide.matches) {
         rail.prepend(toggle, left);
         left.append(clock, $('aside'));
@@ -313,7 +314,6 @@ export function mountOverview(root, place) {
         position:fixed;top:84px;left:var(--gap);width:var(--column);max-height:calc(100dvh - 104px);
       }
       #rail.split #summary {overflow:auto;min-height:0;flex-shrink:1}
-      #rail.split:not(.kiosk) #summary.join {gap:0;background:linear-gradient(155deg,#1c353be8,#122027ed)}
       #rail.split .join .panel {background:transparent;backdrop-filter:none}
       #rail.split .panel {padding:15px 14px}
       #rail.split aside {padding:14px;line-height:1.55}
