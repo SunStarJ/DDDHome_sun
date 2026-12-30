@@ -48,6 +48,7 @@
   <link rel="stylesheet" href="css/collection-members.css" />
   <link rel="stylesheet" href="css/collection-canvas.css" />
   <link rel="stylesheet" href="css/collection-position.css" />
+  <link rel="stylesheet" href="css/sun-preview.css" />
 </head>
 <body class="app-loading proposal-ui">
   <div id="boot-loader" role="progressbar" aria-label="正在加载户型" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -309,13 +310,13 @@
       </div>
 
       <nav class="mode-tabs tab-selector" id="mode-tabs" aria-label="预览分类与操作">
-        <button type="button" class="mode-btn tab-item active" data-mode="lighting">
+        <button type="button" class="mode-btn tab-item active" data-mode="lighting" aria-label="照明" title="照明">
           <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 16c-.2-1.5-1-2.2-2-3.5a6.5 6.5 0 1 1 10 0c-1 1.3-1.8 2-2 3.5H9Zm.5 3h5m-3.5 2.5h2"/>
           </svg>
           <span class="tab-name">照明</span>
         </button>
-        <button type="button" class="mode-btn tab-item" data-mode="devices">
+        <button type="button" class="mode-btn tab-item" data-mode="devices" aria-label="设备" title="设备">
           <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
             <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.6"/>
             <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.6"/>
@@ -324,13 +325,13 @@
           </svg>
           <span class="tab-name">设备</span>
         </button>
-        <button type="button" class="mode-btn tab-item" data-mode="env">
+        <button type="button" class="mode-btn tab-item" data-mode="env" aria-label="环境" title="环境">
           <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 8h8a2.7 2.7 0 1 0-2.7-2.9M2 12h16.5a3.1 3.1 0 1 0-3.1-3.2M5 16h8a2.7 2.7 0 1 1-2.7 2.9"/>
           </svg>
           <span class="tab-name">环境</span>
         </button>
-        <button type="button" class="mode-btn tab-item" data-mode="security">
+        <button type="button" class="mode-btn tab-item" data-mode="security" aria-label="安防" title="安防">
           <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3l8 3v6c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V6l8-3z"/>
             <path d="M9.5 12l1.8 1.8L15 10"/>
@@ -787,7 +788,7 @@
     <span></span>
   </div>
 
-  <script type="module" src="js/main.js?v=sun109"></script>
+  <script type="module" src="js/main.js?v=sun110"></script>
   <script type="module" src="js/mobile-ui.js?v=mcu47-mobile"></script>
   <script type="module">
     window.addEventListener("error", (e) => {

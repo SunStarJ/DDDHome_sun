@@ -409,12 +409,9 @@ export function initRoomDeck(hooks, schedule) {
         environments.set(area.id, { name: area.name, entries });
       }
     }
-    // Use the same right-hand viewport even when only one of the floors
-    // has devices in this category. A collapsed deck still stays collapsed.
-    const available = preview && !stage.classList.contains('workspace-has-dock')
-      && (state.currentMode === 'env' || devices.length > 0 || state.floorsStore.some(floor => floor.id !== state.activeFloorId &&
-        (floor.devices.some(d => matchesDevicePreviewLayer(d, state.currentMode)) ||
-          floor.furniture.some(f => matchesDevicePreviewLayer(furnitureDeviceRecord(f), state.currentMode)))));
+    // The wall display keeps the full canvas, even if an older client saved an open deck.
+    stage.classList.toggle('sun-single-floor', state.floorsStore.length <= 1);
+    const available = false;
     const sidebar = available && wide.matches;
     const compact = available && !wide.matches && !state.viewTweening && !slide && !stack;
     if ((!compact || sceneOpen) && dialog.open) dialog.close();

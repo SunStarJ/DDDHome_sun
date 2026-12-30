@@ -1,0 +1,36 @@
+/* Sun display mode: keep editor navigation and device detail dialogs intact. */
+body.proposal-ui:not(.edit-mode) :is(.ui-stage-heading, #ui-device-count, #view-switcher,
+  #room-deck-handle, #room-deck, #hint),
+body.proposal-ui:not(.edit-mode) .stage.sun-single-floor #floor-rail,
+body.proposal-ui.workspace-ready:not(.edit-mode) #mode-tabs .tab-name {
+  display: none !important;
+}
+
+body.proposal-ui:not(.edit-mode) .ui-stage-head #ui-stage-actions {
+  grid-area: 1 / 3;
+  justify-self: end;
+  margin: 0;
+}
+body.proposal-ui:not(.edit-mode) .ui-stage-head:has(#label-style-menu:not([hidden])) {
+  z-index: 80;
+}
+
+body.proposal-ui.workspace-ready:not(.edit-mode) #mode-tabs {
+  width: min(366px, calc(100vw - 24px));
+  gap: clamp(2px, .6vw, 6px);
+  padding-inline: 6px;
+}
+body.proposal-ui.workspace-ready:not(.edit-mode) #mode-tabs .tab-item {
+  gap: 0;
+  padding: 0;
+  justify-content: center;
+}
+body.proposal-ui.workspace-ready:not(.edit-mode) #mode-tabs .tab-icon {
+  width: 23px;
+  height: 23px;
+}
+
+/* The fixed weather stack lives outside the stage stacking context. */
+body:has(#label-style-menu:not([hidden])) #ddd-climate {
+  visibility: hidden;
+}
