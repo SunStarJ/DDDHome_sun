@@ -115,7 +115,24 @@ export function mountOverview(root, place) {
  #rail .net div{display:flex;align-items:center;gap:7px;line-height:1.3}#rail .net small{display:block}#rail .net .icon{color:#91dfc7;width:21px;height:21px}
  #rail .net span{font-size:12px}
  @media(max-width:740px),(max-height:630px){#rail{width:275px;max-height:calc(100dvh - 100px)}#rail #clock{min-height:96px;padding:10px 13px}#clock time{font-size:38px}#rail #dial{width:75px;height:75px}#rail .panel{padding:9px 11px}.who{padding:6px;gap:5px}.ring{width:62px;height:62px}#rail.compact #clock{min-height:0;padding:6px 11px}#rail.compact #clock time{font-size:28px}#rail.compact #calendar,#rail.compact .zone em{display:none}#rail.compact #dial{width:44px;height:44px}}
- `;
+  @media(min-width:741px){
+   #rail #clock{min-height:154px;padding:13px 16px;isolation:isolate;position:sticky;top:0;z-index:2;background-color:#142832}
+   #clock>div{width:100%;z-index:1;white-space:nowrap}
+   #clock time{display:block;font:700 clamp(90px,6.2vw,101px)/1.03 "Segoe UI",system-ui,sans-serif;letter-spacing:-.047em;font-variant-numeric:tabular-nums;color:#f7fffd;text-shadow:0 2px 7px #10252e88}
+   #clock #sec{position:absolute;right:16px;bottom:13px;font-size:16px;color:#a8dacf}
+   #clock #sec:after{content:' 秒';font-size:11px}
+   #clock #calendar{font-size:14px;letter-spacing:.5px}
+   #rail #dial{position:absolute;right:12px;top:10px;width:46px;height:46px;opacity:.94}
+   #rail #clock .zone{font-size:13px;font-weight:600}
+ }
+ @media(min-width:741px) and (max-height:825px){
+   #rail{max-height:calc(100dvh - 102px);gap:6px}
+   #rail aside{padding-block:6px}#rail .panel{padding-block:7px}
+   #rail .body{margin-top:5px}#rail .who{padding-block:4px}
+   #rail .ring{width:60px;height:60px}
+   #rail .net{padding-top:4px}#rail .metrics{margin-bottom:3px}
+ }
+`;
   root.append(css);
   const rail = document.createElement('div');
   rail.id = 'rail';

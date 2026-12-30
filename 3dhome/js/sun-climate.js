@@ -155,7 +155,7 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
       !state.showAllFloors &&
       !document.body.classList.contains('app-loading');
     host.hidden = !active || !outside;
-    pins.hidden = !active;
+    pins.hidden = !active || state.currentMode !== 'env';
     document.body.classList.toggle('ddd-float', active);
     if (!active) {
       prev = '';
@@ -230,6 +230,10 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
   function project() {
     if (!host.isConnected) return;
     requestAnimationFrame(project);
+    // Follow mode changes before paint, independently of the HA refresh interval.
+    const hide = !document.body.classList.contains('ddd-float') ||
+      state.currentMode !== 'env' || state.editMode || state.showAllFloors;
+    if (pins.hidden !== hide) pins.hidden = hide;
     if (pins.hidden || document.hidden || !nodes.size) return;
     const box = scene.canvas.getBoundingClientRect(),
       key = [
