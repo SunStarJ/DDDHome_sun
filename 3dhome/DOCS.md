@@ -93,3 +93,9 @@ version 3 only](LICENSE) (`AGPL-3.0-only`). DDDHome is provided without warranty
 If you modify DDDHome, your version must prominently offer all users who interact with it
 remotely over a network free access to that version's Corresponding Source (section 13).
 Third-party components retain [their own licenses](THIRD_PARTY_NOTICES.md).
+
+### Sun 大屏账户
+
+在应用配置中将 `display_user_id` 设为指定 HA 普通用户的 ID，重启 Sun 生效。清空配置并重启可撤销。入口可见性由 HA 控制，服务端只接受 Supervisor 转发的管理员和指定用户。部署前确认 Supervisor 支持并过滤 X-Remote-User-Id 和 X-Remote-User-Groups。请勿直接暴露 Ingress 端口。
+
+指定用户通过 HA 侧栏打开时自动进入大屏并保存自己的个人首页。设备交互使用客户端的当前登录会话。完整 HA 管理功能只向管理员开放。

@@ -259,7 +259,7 @@ export function listenOptions(env) {
 async function main() {
   const { host, port } = listenOptions(process.env);
   let displayUserId;
-  if (process.env.WALL_DISPLAY === '1') {
+  if (process.env.ADDON_INGRESS === '1') {
     const options = JSON.parse(await readFile('/data/options.json', 'utf8'));
     displayUserId = options.display_user_id || '';
   }
