@@ -56,8 +56,7 @@ export function mountOverview(root, place) {
  #rail{width:282px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 155px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#557572 transparent;pointer-events:auto;border-radius:17px;display:grid;gap:9px;font:13px/1.4 "Microsoft YaHei",sans-serif;color:#eef6f6;font-variant-numeric:tabular-nums}
  #rail aside{width:100%;box-shadow:none;padding:10px 14px}
  #rail main{margin:0 0 4px}#rail main b{font-size:30px}#rail svg{width:46px;height:46px}
- #rail footer{margin-top:5px}#rail #vis{float:right;margin-top:5px;margin-left:6px;font-size:11px}
- #rail .fold #vis{display:none}
+ #rail footer{margin-top:5px}
  #summary{display:grid;gap:8px}
  #clock,.panel{border-radius:16px;background:var(--glass);border:1px solid var(--edge);padding:11px 14px;backdrop-filter:blur(14px)}
  #clock,.row,.who,.tools,.pair{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -82,7 +81,7 @@ export function mountOverview(root, place) {
  .meter{height:4px;background:#ffffff16;border-radius:4px;overflow:hidden}.meter i{display:block;height:100%;background:var(--mint);border-radius:4px}
  .net{border-top:1px solid var(--edge);padding-top:7px}
  #rail.compact .panel{display:none}#rail.compact #merge{display:none}
- @media(max-width:740px),(max-height:600px){#rail{width:235px;max-height:calc(100dvh - 115px)}time{font-size:21px}#clock,.panel{padding:8px}#rail #vis{display:none}#summary button{padding:4px}#rail.compact{width:251px}}
+ @media(max-width:740px),(max-height:600px){#rail{width:235px;max-height:calc(100dvh - 115px)}time{font-size:21px}#clock,.panel{padding:8px}#summary button{padding:4px}#rail.compact{width:251px}}
  #rail{width:min(316px,calc(100vw - 16px));gap:9px;max-height:calc(100dvh - 106px);scrollbar-width:none;align-content:start}
  #rail>*{min-width:0;flex-shrink:0}#rail #summary{overflow:visible}
  #rail #clock{position:relative;background:radial-gradient(ellipse at 90% 20%,#37757166,transparent 65%),linear-gradient(120deg,#142832,#193c43);overflow:hidden;padding:15px 18px;box-shadow:inset 0 1px #d0fff60c;min-height:135px}
@@ -344,7 +343,6 @@ export function mountOverview(root, place) {
         #rail.split .ring{width:60px;height:60px}
         #rail.split .panel,#rail.split aside{padding-inline:10px}
         #rail.split #dial{top:7px}
-        .split footer{font-size:10px}
       }
     `;
     wide.addEventListener('change', arrange);

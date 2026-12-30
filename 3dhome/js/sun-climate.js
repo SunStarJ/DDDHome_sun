@@ -16,13 +16,28 @@ export function mountClimate() {
 
   root.innerHTML = `<style>
 *{box-sizing:border-box}aside{font:13px/1.4 "Microsoft YaHei",sans-serif;color:#edf6f7;width:258px;padding:13px 16px;background:radial-gradient(ellipse at 0% 15%,#27504c88,transparent 68%),#142127ee;box-shadow:0 8px 24px #0003;border:1px solid #68858461;border-radius:17px;backdrop-filter:blur(15px);user-select:none}
-header,main,footer,article{display:flex;align-items:center}header{gap:6px;color:#99e4cd;font-weight:bold}header span{margin-right:auto}button{background:transparent;padding:1px 5px;font-size:17px;color:#9fbcb8;cursor:pointer;border:0;pointer-events:auto;touch-action:none}#drag{cursor:grab}
-main{gap:10px;margin:5px 0 8px}main b{font:500 36px/1.25 system-ui;letter-spacing:-1px}main div{display:grid;gap:2px}small{color:#acbfbe;font-size:12px}svg{width:54px;height:54px;overflow:visible}article{background:#82dfc014;color:#a3ebd2;border-radius:9px;padding:7px 9px;font-size:12px;gap:7px}footer{justify-content:space-between;margin-top:10px;font-size:12px;color:#ccd9db}
+header,main,article{display:flex;align-items:center}header{gap:6px;color:#99e4cd;font-weight:bold}header span{margin-right:auto}button{background:transparent;padding:1px 5px;font-size:17px;color:#9fbcb8;cursor:pointer;border:0;pointer-events:auto;touch-action:none}#drag{cursor:grab}
+main{gap:10px;margin:5px 0 8px}main b{font:500 36px/1.25 system-ui;letter-spacing:-1px}main div{display:grid;gap:2px}small{color:#acbfbe;font-size:12px}svg{width:54px;height:54px;overflow:visible}article{background:#82dfc014;color:#a3ebd2;border-radius:9px;padding:7px 9px;font-size:12px;gap:7px}footer{display:grid;grid-template-columns:1fr 1.18fr .9fr;gap:6px;margin-top:10px;padding-top:9px;border-top:1px solid #a5dfda25;font-variant-numeric:tabular-nums}
+footer>div{display:grid;gap:3px;align-content:start}
+footer>div:nth-child(2){justify-self:center}
+footer>div:last-child{justify-self:end}
+footer small{font:500 11px/16px "Microsoft YaHei",sans-serif;color:#acc4c6}
+footer span{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
+footer b{font:600 16px/20px system-ui;font-variant-numeric:tabular-nums;color:#edf8f8}
+footer em{font:400 11px/16px system-ui;color:#abc5c8}
+footer b:empty:before{content:"—";color:#98aeb4}
+footer b:empty+em{display:none}
+@media(max-width:1199px){footer b{font-size:14px}footer em{font-size:10px}footer span{gap:3px}}
 aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){display:none}
 @media(max-width:740px),(max-height:610px){aside{width:210px;padding:8px 10px}main b{font-size:25px}svg{width:38px;height:38px}footer{font-size:11px}}
 </style><aside><header><button id="drag" title="拖动天气卡，双击复位">⠿</button><span>室外</span><button id="fold" title="收起或展开">−</button></header>
 <main><svg viewBox="0 0 64 64" fill="none" stroke="#9ee7d5" stroke-width="2.5" stroke-linecap="round"></svg><b></b><div><strong></strong><small></small></div></main>
-<article></article><small id="vis"></small><footer><span></span><span></span></footer></aside>`;
+<article></article>
+<footer aria-label="室外环境">
+  <div><small>风速</small><span><b id="wind"></b><em>km/h</em></span></div>
+  <div><small>PM2.5</small><span><b id="pm25"></b><em>μg/m³</em></span></div>
+  <div><small>能见度</small><span><b id="vis"></b><em>km</em></span></div>
+</footer></aside>`;
   const pins = document.createElement('div');
   document.body.append(pins);
   const pinRoot = pins.attachShadow({ mode: 'open' });
@@ -177,7 +192,11 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
       weather = read('weather.' + prefix),
       warn = read(match('warning') || 'binary_sensor.' + prefix + '_warning');
     const visibility = val('visibility');
-    root.querySelector('#vis').textContent = visibility == null ? '' : '能见度 ' + Number(visibility) + ' km';
+    for (const [id, value] of [['#wind', wind], ['#pm25', pm], ['#vis', visibility]]) {
+      const n = Number(value);
+      $(id).textContent = value != null && String(value).trim() && Number.isFinite(n) && n >= 0
+        ? String(Math.round(n * 10) / 10) : '';
+    }
     const t = temp == null ? '—' : Math.round(Number(temp) * 10) / 10 + '°';
     $('header span').textContent = (outside?.name || '室外') + (collapsed ? '  ' + t : '');
     $('main b').textContent = t;
@@ -186,8 +205,6 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
     $('article').textContent =
       warn === 'on' ? '⚠ 气象预警已发布' : val('forecast_minutely') || '短时预报暂无数据';
     $('article').style.color = warn === 'on' ? '#ffbd82' : '';
-    $('footer span').textContent = '风速 ' + (wind === null ? '—' : Number(wind) + ' km/h');
-    $('footer span:last-child').textContent = 'PM2.5  ' + (pm === null ? '—' : Number(pm) + ' μg/m³');
     if (last !== weather || !$('main svg').childNodes.length) {
       last = weather;
       const sun =
