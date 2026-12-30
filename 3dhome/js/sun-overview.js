@@ -209,19 +209,34 @@ export function mountOverview(root, place) {
     #rail.kiosk #clock:before {opacity:.065}
     #rail.kiosk .who,#rail.kiosk article {background:#b8fff30a}
     #rail.kiosk.split .tools,#rail.kiosk.split #toggleWeather {visibility:var(--sun-tools,visible)}
+    /* Anchor content at the corners. The empty space still belongs to the scene. */
+    #rail.kiosk.split {bottom:var(--gap);max-height:none}
     #rail.kiosk.split #weatherStack,#rail.kiosk.split #summary {
-      box-shadow:none;
-      max-height:calc(100dvh - 168px);
-      gap:18px;
+      height:calc(100dvh - 84px - var(--gap));max-height:none;
+      display:flex;flex-direction:column;gap:12px;pointer-events:none;
+      border:0;background:none;box-shadow:none;backdrop-filter:none;border-radius:0;
     }
-    #rail.kiosk.split #summary.join {gap:0}
-    #rail.kiosk.split #weatherStack {top:50%;translate:0 -50%}
-    #rail.kiosk.split {bottom:84px;justify-content:center}
-    #rail.kiosk.split .panel {padding-block:clamp(13px,2.25vh,26px)}
-    #rail.kiosk.split #clock,#rail.kiosk.split aside {padding-block:clamp(14px,2.65vh,32px)}
-    #rail.kiosk.split #clock #sec {bottom:clamp(14px,2.65vh,32px)}
-    #rail.kiosk.split .join .panel:first-child {border-top:0}
-    #rail.kiosk.split .join .panel {backdrop-filter:none;background:none}
+    #rail.kiosk.split.compact #summary {display:none}
+    #rail.kiosk.split #weatherStack > *,#rail.kiosk.split #summary .panel,#rail.kiosk.split #summary:not(.join) .panel {
+      flex:none;pointer-events:auto;backdrop-filter:none;
+      background:none;border:none;box-shadow:none;border-radius:0;padding:8px;
+    }
+    #rail.kiosk.split #clock:before,#rail.kiosk.split #dial {display:none}
+    #rail.kiosk.split #clock time {font-weight:600;line-height:1.06}
+    #rail.kiosk.split #clock #sec {bottom:8px;right:10px}
+    #rail.kiosk.split aside,#rail.kiosk.split .panel:nth-child(2) {margin-top:auto}
+    #rail.kiosk.split aside main {margin:8px 0}
+    #rail.kiosk.split aside article {padding:0;background:none}
+    #rail.kiosk.split #summary .who {background:none;border:0;padding:4px 0}
+    #rail.kiosk.split #summary.join .panel:last-child {border-top:1px solid var(--edge);padding-top:16px}
+    #rail.kiosk.split #summary:not(.join) .panel:last-child {margin-top:auto}
+    #rail.kiosk.split #summary .row button,#rail.kiosk.split #fold {visibility:var(--sun-tools,visible)}
+    #rail.kiosk.split #summary .row h3 {font-size:12px;color:#a4c4c5}
+    #rail.kiosk.split #summary .body {margin-top:6px}
+    @media(max-height:700px){
+      #rail.kiosk.split #summary,#rail.kiosk.split #weatherStack {gap:4px;pointer-events:auto}
+      #rail.kiosk.split #summary .panel {padding-block:4px}
+    }
     #rail.kiosk.split .ring {background:radial-gradient(circle,#223239 58%,transparent 60%),conic-gradient(var(--color) var(--amount),#ffffff13 0)}
   `;
   const panels = [...summary.querySelectorAll('.body')];
@@ -298,7 +313,7 @@ export function mountOverview(root, place) {
         position:fixed;top:84px;left:var(--gap);width:var(--column);max-height:calc(100dvh - 104px);
       }
       #rail.split #summary {overflow:auto;min-height:0;flex-shrink:1}
-      #rail.split #summary.join {gap:0;background:linear-gradient(155deg,#1c353be8,#122027ed)}
+      #rail.split:not(.kiosk) #summary.join {gap:0;background:linear-gradient(155deg,#1c353be8,#122027ed)}
       #rail.split .join .panel {background:transparent;backdrop-filter:none}
       #rail.split .panel {padding:15px 14px}
       #rail.split aside {padding:14px;line-height:1.55}
