@@ -1,3 +1,4 @@
+import { mountOverview } from './sun-overview.js';
 import { state } from './state.js';
 import { ha } from './devices-panel.js';
 import { zoneReadings } from './zone-environment.js';
@@ -93,7 +94,7 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
   }
   function place() {
     aside.classList.toggle('fold', collapsed);
-    fold.textContent = collapsed ? '温湿度 ＋' : '−';
+    fold.textContent = collapsed ? '＋' : '−';
     host.style.left = pos ? Math.max(8, Math.min(pos.x, innerWidth - host.offsetWidth - 8)) + 'px' : 'auto';
     host.style.right = pos ? 'auto' : innerWidth < 740 ? '8px' : '24px';
     host.style.top = Math.max(8, Math.min(pos?.y ?? 84, innerHeight - host.offsetHeight - 8)) + 'px';
@@ -184,12 +185,12 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
     $('article').style.color = warn === 'on' ? '#ffbd82' : '';
     $('footer span').textContent = '风速 ' + (wind === null ? '—' : Number(wind) + ' km/h');
     $('footer span:last-child').textContent = 'PM2.5  ' + (pm === null ? '—' : Number(pm) + ' μg/m³');
-    if (last !== weather || !$('svg').childNodes.length) {
+    if (last !== weather || !$('main svg').childNodes.length) {
       last = weather;
       const sun =
         '<g stroke="#ffda8b"><circle cx="25" cy="24" r="12" fill="#f9c36033"/><path d="M25 3v5m0 32v5M4 24h5m32 0h5M10 9l4 4m22 22 4 4M10 39l4-4M36 13l4-4"/></g>';
       const cloud = '<path fill="#27464c" d="M18 49a10 10 0 0 1 0-20 16 16 0 0 1 31 3 9 9 0 0 1 0 17Z"/>';
-      $('svg').innerHTML =
+      $('main svg').innerHTML =
         weather === 'clear-night'
           ? '<path fill="#87aabd44" d="M42 10A22 22 0 1 0 55 46 23 23 0 0 1 42 10Z"/>'
           : weather === 'sunny'
@@ -254,6 +255,7 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
         'px) translate(-50%,-50%)';
     }
   }
+  mountOverview(root, place);
   render();
   project();
   setInterval(render, 1200);
