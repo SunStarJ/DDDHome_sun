@@ -1,3 +1,4 @@
+import { mountPrecipitation } from './sun-precipitation.js';
 import { mountAlerts } from './sun-alerts.js';
 import { mountOverview } from './sun-overview.js';
 import { state } from './state.js';
@@ -30,7 +31,7 @@ footer b:empty+em{display:none}
 @media(max-width:1199px){footer b{font-size:14px}footer em{font-size:10px}footer span{gap:3px}}
 aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){display:none}
 @media(max-width:740px),(max-height:610px){aside{width:210px;padding:8px 10px}main b{font-size:25px}svg{width:38px;height:38px}footer{font-size:11px}}
-</style><aside><header><button id="drag" title="拖动天气卡，双击复位">⠿</button><span>室外</span><button id="fold" title="收起或展开">−</button></header>
+</style><aside><header><button id="drag" title="拖动天气卡，双击复位">⠿</button><span>室外</span><small id="source"></small><button id="fold" title="收起或展开">−</button></header>
 <main><svg viewBox="0 0 64 64" fill="none" stroke="#9ee7d5" stroke-width="2.5" stroke-linecap="round"></svg><b></b><div><strong></strong><small></small></div></main>
 <article></article>
 <footer aria-label="室外环境">
@@ -159,6 +160,8 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
     'windy-variant': '多风',
   };
   const alerts = mountAlerts(root);
+  const precipitation = mountPrecipitation(root);
+  const time = new Intl.DateTimeFormat('zh-CN', { timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23' });
   function render() {
     const zones = state.zones || [],
       outside = zones.find((z) => /室外|户外/.test(z.name) && z.environment?.temperature);
@@ -176,22 +179,32 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
     pins.hidden = !active || state.currentMode !== 'env';
     document.body.classList.toggle('ddd-float', active);
     if (!active) {
+      precipitation(null);
       prev = '';
       return;
     }
-    const read = (id) => {
+    const fresh = (id, minutes = 120) => {
       const s = ha.ready && ha.status === 'connected' && ha.getState(id);
-      return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : null;
+      const age = Date.now() - Date.parse(s?.last_reported || s?.last_updated);
+      return s && !['unknown','unavailable'].includes(s.state) && age >= -300000 && age <= minutes*60000 ? s : null;
     };
     syncDeck(outside, indoor);
-    const val = (k) => read(outside?.environment[k] || match(k) || 'sensor.' + prefix + '_' + k);
-    const temp = val('temperature'),
-      rh = val('humidity'),
-      pm = val('pm25'),
-      wind = val('wind_speed'),
-      weather = read('weather.' + prefix),
-      warn = read(match('warning') || 'binary_sensor.' + prefix + '_warning');
-    const visibility = val('visibility');
+    const sources = [
+      ['Open-Meteo',fresh('weather.shi_jia_zhuang_shi_qu_tian_qi')],
+      ['Met.no',fresh('weather.forecast_wo_de_jia')],
+    ].filter(([,s])=>s && Number.isFinite(s.attributes.temperature) && s.attributes.temperature_unit === '°C');
+    const [provider,current] = sources[0] || [];
+    const field = (k,unit) => sources.find(([,s])=>Number.isFinite(s.attributes[k]) &&
+      (!unit || s.attributes[k+'_unit']===unit))?.[1]?.attributes[k];
+    const temp = current?.attributes.temperature, weather = current?.state;
+    const rh = field('humidity'), wind = field('wind_speed','km/h'), visibility = field('visibility','km');
+    const local = k => fresh(outside?.environment[k] || match(k) || 'sensor.'+prefix+'_'+k, 45);
+    const pm = fresh('weather.'+prefix,45) ? local('pm25')?.state : null;
+    const warn = fresh(match('warning') || 'binary_sensor.'+prefix+'_warning')?.state;
+    const stamp = current && Date.parse(current.last_reported || current.last_updated);
+    $('#source').textContent = collapsed ? '' : current ? provider+' · '+time.format(stamp) : '数据待更新';
+    $('#source').title = '北京时间 · HA 上报时间';
+    precipitation(outside && state.viewMode !== 'plan' ? weather : null, wind);
     for (const [id, value] of [['#wind', wind], ['#pm25', pm], ['#vis', visibility]]) {
       const n = Number(value);
       $(id).textContent = value != null && String(value).trim() && Number.isFinite(n) && n >= 0
@@ -201,9 +214,9 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
     $('header span').textContent = (outside?.name || '室外') + (collapsed ? '  ' + t : '');
     $('main b').textContent = t;
     $('main strong').textContent = symbols[weather] || (temp == null ? '离线' : '室外实况');
-    $('main small').textContent = '湿度 ' + (rh == null ? '—' : Number(rh) + '%');
+    $('main small').textContent = '湿度 ' + (rh == null ? '—' : Number(rh) + '%' + (current?.attributes.humidity == null ? ' · Met.no' : ''));
     $('article').textContent =
-      warn === 'on' ? '⚠ 气象预警已发布' : val('forecast_minutely') || '短时预报暂无数据';
+      warn === 'on' ? '⚠ 气象预警已发布' : local('forecast_minutely')?.state || '短时预报暂无数据';
     $('article').style.color = warn === 'on' ? '#ffbd82' : '';
     if (last !== weather || !$('main svg').childNodes.length) {
       last = weather;
@@ -219,6 +232,7 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
               ? '<path d="M6 25h28a8 8 0 1 0-8-8M6 34h44a7 7 0 1 0-7-7M12 43h24a7 7 0 1 1-7 7"/>'
               : (weather === 'partlycloudy' ? sun : '') +
                 cloud +
+                (/snow/.test(weather) ? '<path d="M20 55v6m-3-3h6m10-3v6m-3-3h6m10-3v6m-3-3h6"/>' : '') +
                 (/rain|pour/.test(weather) ? '<path d="M20 54l-3 6m16-6-3 6m16-6-3 6"/>' : '');
     }
     for (const [id, el] of nodes)
