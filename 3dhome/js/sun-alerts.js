@@ -142,9 +142,9 @@ export function mountAlerts(root) {
 export function gridRows(states, now = Date.now()) {
   const accounts = new Map();
   for (const [id, s] of states) {
-    const m = id.match(/^sensor\.(.+_osg_uc_.*_(\d{4}))_(previous_daily_usage|current_month_usage|account_balance)$/);
+    const m = id.match(/^sensor\.(.+_osg_uc_.*_(\d{4}))_(previous_daily_usage|current_month_usage|account_balance|previous_settled_month_usage|previous_settled_month_charge|current_year_usage|current_year_charge|amount_due)$/);
     if (!m || !usable(s) || !/^-?\d+(\.\d+)?$/.test(s.state) || !(now - reported(s) <= 48 * hour)) continue;
-    if (s.attributes?.unit_of_measurement !== (m[3] === 'account_balance' ? 'CNY' : 'kWh')) continue;
+    if (s.attributes?.unit_of_measurement !== (/(_charge|account_balance|amount_due)$/.test(m[3]) ? 'CNY' : 'kWh')) continue;
     if (!accounts.has(m[1])) accounts.set(m[1], { tail: m[2] });
     accounts.get(m[1])[m[3]] = Number(s.state).toFixed(2);
   }

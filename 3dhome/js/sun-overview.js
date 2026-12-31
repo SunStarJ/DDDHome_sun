@@ -136,7 +136,14 @@ export function mountOverview(root, place) {
   root.append(css);
   css.textContent += `
     #rail .grid-power{margin-top:10px;border-top:1px solid var(--edge);padding-top:7px;font-size:11px}
-    #rail .grid-power>div{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:4px;align-items:center;text-align:right;padding:2px 0}
+    #rail .grid-power summary{list-style:none;cursor:pointer;color:#a5e5d6;font-weight:600;line-height:24px}
+    #rail .grid-power summary::before{content:"账单明细 ﹀";float:right;font-size:10px;color:#a6bfbe}
+    #rail .grid-power[open] summary::before{content:"收起 ︿"}
+    #rail .grid-power .daily+ .daily{margin-top:3px}
+    #rail .grid-power .bill{border-top:1px solid var(--edge);margin-top:5px}
+    #rail .grid-power .bill>div{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:right;padding:4px 0}
+    #rail .grid-power .bill span:first-child{color:#abc5c5;text-align:left}
+    #rail .grid-power .daily{font-weight:400;color:#eef6f6;line-height:1.4;display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:4px;align-items:center;text-align:right;padding:2px 0}
     #rail .grid-power b{font:500 12px system-ui;color:#f4cf98;display:flex;align-items:center;gap:2px}
     #rail .grid-power small{display:block;font-size:10px}
     #rail .grid-power span{min-width:0;overflow-wrap:anywhere}
@@ -355,7 +362,13 @@ export function mountOverview(root, place) {
 
   function update(i, html) {
     if (panels[i].cached !== html) {
+      const grid = panels[i].querySelector('.grid-power');
       panels[i].innerHTML = html;
+      const replacement = panels[i].querySelector('.grid-power');
+      if (grid && replacement) {
+        if (grid.innerHTML !== replacement.innerHTML) grid.innerHTML = replacement.innerHTML;
+        replacement.replaceWith(grid);
+      }
       panels[i].cached = html;
     }
   }
@@ -446,9 +459,14 @@ export function mountOverview(root, place) {
       : '—';
     const router = find(/_connected_device_number_p_2_3$/) || find(/_connected_device_number$/);
     const accounts = gridRows(ha.states, now);
-    const gridPower = accounts.length ? '<div class="grid-power">' + accounts.map(a =>
-      `<div><b>${icon('bolt')}${a.tail}</b><span><small>昨日·度</small>${a.previous_daily_usage ?? '—'}</span><span><small>本月·度</small>${a.current_month_usage ?? '—'}</span><span><small>余额·元</small>${a.account_balance ?? '—'}</span></div>`
-    ).join('') + '</div>' : '';
+    const gridPower = accounts.length ? '<details class="grid-power"><summary>国家电网' + accounts.map(a =>
+      `<span class="daily"><b>${icon('bolt')}${a.tail}</b><span><small>昨日·度</small>${a.previous_daily_usage ?? '—'}</span><span><small>本月·度</small>${a.current_month_usage ?? '—'}</span><span><small>余额·元</small>${a.account_balance ?? '—'}</span></span>`
+    ).join('') + '</summary>' + accounts.map(a =>
+      `<div class="bill"><div><b>尾号 ${a.tail}</b><small>电量·度</small><small>电费·元</small></div>
+       <div><span>上期结算</span><span>${a.previous_settled_month_usage ?? '—'}</span><span>${a.previous_settled_month_charge ?? '—'}</span></div>
+       <div><span>本年累计</span><span>${a.current_year_usage ?? '—'}</span><span>${a.current_year_charge ?? '—'}</span></div>
+       ${a.amount_due != null ? `<div><span>应交金额</span><span></span><span>${a.amount_due} 元</span></div>` : ''}</div>`
+    ).join('') + '</details>' : '';
     const meters = [
       ['CPU', cpu, '#8ce3c3'],
       ['内存', host('memory_percent'), '#8fc2fb'],
