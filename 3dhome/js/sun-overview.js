@@ -248,8 +248,6 @@ export function mountOverview(root, place) {
     #rail.floating.split #summary .who {background:none;border:0;padding:4px 0}
     #rail.floating.split #summary.join .panel:last-child {border-top:1px solid var(--edge);padding-top:16px}
     #rail.floating.split #summary.join .panel:nth-child(2) {border-top:1px solid var(--edge)}
-    #rail.floating.split #weatherStack > #energy {padding-top:0}
-    #rail.floating.split #energy .grid-power {margin-top:0}
     #rail #energy:empty,#rail .body[hidden]+#energy {display:none}
     #rail.split #energy .grid-power summary {font-size:12px}
     #rail.split #energy .grid-power .daily {font-size:13px}
@@ -271,7 +269,7 @@ export function mountOverview(root, place) {
     rail.classList.toggle('hideWeather', !!prefs.hideWeather);
     const toggle = $('#toggleWeather');
     if (toggle) {
-      toggle.textContent = prefs.hideWeather ? '时间与环境  ﹀' : '时间与环境  ︿';
+      toggle.textContent = prefs.hideWeather ? '时间与天气  ﹀' : '时间与天气  ︿';
       toggle.setAttribute('aria-expanded', String(!prefs.hideWeather));
     }
     summary.classList.toggle('join', prefs.join);
@@ -315,13 +313,12 @@ export function mountOverview(root, place) {
       applyFloatingStyle();
       if (wide.matches) {
         rail.prepend(toggle, left);
-        left.append(clock, $('aside'), energy);
+        left.append(clock, $('aside'));
         rail.insertBefore(tools, summary);
       } else {
         $('header').insertBefore(tools, $('#fold'));
         rail.prepend(clock, $('aside'));
         toggle.remove();
-        panels[2].after(energy);
         left.remove();
       }
       layout();
