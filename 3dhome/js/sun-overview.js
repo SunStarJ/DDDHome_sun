@@ -1,3 +1,4 @@
+import { mountFestival } from './sun-festival.js';
 import { monitor, timings } from './sun-performance.js';
 import { state } from './state.js';
 import { canvas, renderer } from './scene.js';
@@ -170,6 +171,7 @@ export function mountOverview(root, place) {
     '<div><div class="zone"><span id="period"></span>北京时间 <em>UTC+8</em></div><time></time><span id="sec"></span><div id="calendar"></div></div>' +
     face;
   rail.prepend(clock);
+  const updateFestival = mountFestival(clock);
   const tools = document.createElement('div');
   tools.className = 'tools';
   tools.innerHTML = '<button id="merge"></button><button id="min" title="收起或展开概览"></button>';
@@ -439,6 +441,7 @@ export function mountOverview(root, place) {
 
     const live = ha.ready && ha.status === 'connected';
     const next = live && nextSolar(ha.getState('sun.sun'),now);
+    updateFestival(now);
     $('#calendar').textContent = date.format(now).replace('周',' 周') + (next && !phone ? ' · '+next : '');
     activity(live && !document.querySelector('#device-card-dialog[open]') ? ha.states : null,now);
     if (!ha.ready || ha.status !== 'connected') {
