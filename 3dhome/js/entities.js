@@ -149,8 +149,9 @@ function wallBoxGeometry(w, h, d) {
 function meshWallBox(w, h, d, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(wallBoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
-  m.castShadow = false;
-  m.receiveShadow = false;
+  // These solids already exclude door and window openings. Keep trim and pick proxies out.
+  m.castShadow = true;
+  m.receiveShadow = true;
   return m;
 }
 

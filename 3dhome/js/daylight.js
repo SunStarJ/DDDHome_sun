@@ -48,8 +48,8 @@ export function applyDaylight(hour = currentTime) {
   scene.fog?.color.copy(scene.background);
   document.documentElement.style.setProperty('--scene-background', `#${scene.background.getHexString()}`);
   if (sun && sun.elevation > 0) {
-    // North is -Z, east is +X. Limit grazing angles for the cutaway model.
-    const az = THREE.MathUtils.degToRad(sun.azimuth);
+    // South runs along +X from the kitchen toward the living room. Orbit moves only the camera.
+    const az = THREE.MathUtils.degToRad(sun.azimuth - 90);
     const el = THREE.MathUtils.degToRad(Math.max(12, sun.elevation));
     key.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).multiplyScalar(18);
   } else key.position.set(-3 + Math.cos(sunAngle) * 1.2, 9, 6);
@@ -60,6 +60,7 @@ export function applyDaylight(hour = currentTime) {
   // their own color temperatures, independent of the time of day.
   key.color.copy(lerpColor(0xf2f4f8, 0xe8c8a0, warmth * 0.35)).lerp(new THREE.Color(0xaeb7c7), night);
 
+  key.shadow.intensity = sun ? 0.16 + 0.77 * THREE.MathUtils.smoothstep(sun.elevation, 0, 16) : 1;
   if (sun) {
     const daylight = THREE.MathUtils.smoothstep(sun.elevation, -3, 7);
     const direct = THREE.MathUtils.smoothstep(sun.elevation, 0, 12);
