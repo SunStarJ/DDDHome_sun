@@ -458,7 +458,7 @@ export function mountOverview(root, place) {
       ? Math.floor(seconds / 86400) + ' 天 ' + Math.floor((seconds % 86400) / 3600) + ' 小时'
       : '—';
     const router = find(/_connected_device_number_p_2_3$/) || find(/_connected_device_number$/);
-    const accounts = gridRows(ha.states, now);
+    const accounts = gridRows(ha.states, now).filter(a => !ha.gridMeterTail || a.tail === ha.gridMeterTail);
     const gridPower = accounts.length ? '<details class="grid-power"><summary>国家电网' + accounts.map(a =>
       `<span class="daily"><b>${icon('bolt')}${a.tail}</b><span><small>昨日·度</small>${a.previous_daily_usage ?? '—'}</span><span><small>本月·度</small>${a.current_month_usage ?? '—'}</span><span><small>余额·元</small>${a.account_balance ?? '—'}</span></span>`
     ).join('') + '</summary>' + accounts.map(a =>

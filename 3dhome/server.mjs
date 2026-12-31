@@ -166,7 +166,7 @@ export function createHomeServer(options = {}) {
         if (pathname === '/api/layout') return sendJson(req, res, 200, { ...store.loadLayout(), controlOnly: true, wallDisplay: config.addonIngress });
         if (pathname === '/api/preferences') return sendJson(req, res, 200, { guided: true });
         if (pathname === '/api/settings') {
-          if (config.addonIngress) return sendJson(req, res, 200, { managed: true, wallUser: config.displayUserId });
+          if (config.addonIngress) return sendJson(req, res, 200, { managed: true, gridMeterTail: options.gridMeterTail, wallUser: config.displayUserId });
           const { haUrl } = store.loadSettings();
           return sendJson(req, res, 200, { haUrl, token: options.familyHaToken || '', autoConnect: !!options.familyHaToken });
         }
@@ -213,7 +213,7 @@ export function createHomeServer(options = {}) {
       if (pathname === '/api/settings') {
         if (config.addonIngress) {
           if (!['GET', 'HEAD'].includes(method)) throw new HttpError(405, 'Managed by Home Assistant');
-          return sendJson(req, res, 200, { managed: true, autoConnect: true });
+          return sendJson(req, res, 200, { managed: true, gridMeterTail: options.gridMeterTail, autoConnect: true });
         }
         if (method === 'GET' || method === 'HEAD') return sendJson(req, res, 200, store.loadSettings());
         if (method === 'PUT') return sendJson(req, res, 200, store.saveSettings(await readJson(req)));
@@ -258,12 +258,13 @@ export function listenOptions(env) {
 
 async function main() {
   const { host, port } = listenOptions(process.env);
-  let displayUserId;
+  let displayUserId, gridMeterTail;
   if (process.env.ADDON_INGRESS === '1') {
     const options = JSON.parse(await readFile('/data/options.json', 'utf8'));
     displayUserId = options.display_user_id || '';
+    if (options.grid_meter_tail) gridMeterTail = /^[0-9]{4}$/.test(options.grid_meter_tail) ? options.grid_meter_tail : 'invalid';
   }
-  const app = createHomeServer({ host, displayUserId, dbPath: process.env.DB_PATH, dataDir: process.env.DATA_DIR, password: process.env.APP_PASSWORD,
+  const app = createHomeServer({ host, displayUserId, gridMeterTail, dbPath: process.env.DB_PATH, dataDir: process.env.DATA_DIR, password: process.env.APP_PASSWORD,
     username: process.env.APP_USER, addonIngress: process.env.ADDON_INGRESS === '1',
     supervisorToken: process.env.SUPERVISOR_TOKEN,
     familyPassword: process.env.APP_FAMILY_PASSWORD, familyHaToken: process.env.FAMILY_HA_TOKEN });
