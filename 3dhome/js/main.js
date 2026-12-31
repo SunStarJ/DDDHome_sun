@@ -18,7 +18,8 @@ import { LAYOUT_FORMAT_MESSAGE } from './layout-schema.js';
 import { state } from "./state.js";
 import { DRAW_TOOLS } from './constants.js';
 import { toast, $, initModal, showConfirm, openExclusivePanel, showPanel, hidePanel } from "./utils.js";
-import { resize, initViewportSizing, onViewportResize, renderFrame, drawScene, orbit, perspCamera, requestRender } from "./scene.js";
+import { monitor, timings } from './sun-performance.js';
+import { applyWallProfile, resize, initViewportSizing, onViewportResize, renderFrame, drawScene, orbit, perspCamera, requestRender } from "./scene.js";
 import { requestFrame, startFrameLoop } from './frame-loop.js';
 import { loadPreferences, savePreference } from "./storage.js";
 import { projectFloorCallouts } from './floor-callouts.js';
@@ -484,6 +485,10 @@ function animate() {
     sceneChanged: bindingChanged || furnitureMoving || floorMoving || viewMoving || focusMoving || selectionMoving,
     effectsChanged: applianceMoving || zonePulse || lightMoving,
   });
+  if (state.wallDisplay && draw) timings.mainThread(performance.now()-now);
+  if (state.wallDisplay && monitor.record(now, !!draw && ready && !document.hidden && state.viewMode !== 'plan')) {
+    applyWallProfile();
+  }
   tickEditorPreview(now, !!draw);
   if (draw === 'scene' || draw === 'camera') {
     projectFloorCallouts();

@@ -12,6 +12,7 @@ import { PreviewOrbitControls } from './preview-orbit.js';
 import { styleTransformControls } from "./transform-style.js";
 import { withCanvasLayers } from './canvas-layers.js';
 import { InteriorMaterial, updateLightOcclusion } from './light-occlusion.js';
+import { monitor, timings } from './sun-performance.js';
 import { requestFrame } from './frame-loop.js';
 
 export const canvas = document.getElementById("scene");
@@ -19,7 +20,7 @@ export const wrap = document.getElementById("canvas-wrap");
 export const labelsEl = document.getElementById("labels");
 
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, monitor.profile.ratio));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -106,7 +107,7 @@ export function requestRender() {
 export function setPlanPerfMode(plan) {
   renderer.shadowMap.enabled = !plan;
   renderer.shadowMap.needsUpdate = true;
-  renderer.setPixelRatio(plan ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
+  renderer.setPixelRatio(plan ? 1 : Math.min(window.devicePixelRatio || 1, monitor.profile.ratio));
   requestRender();
 }
 
@@ -294,10 +295,21 @@ function keepSelectionVisible() {
   orbit.update();
 }
 
+export function applyWallProfile() {
+  const size = monitor.profile.shadow;
+  if (key.shadow.mapSize.x !== size) {
+    key.shadow.map?.dispose();
+    key.shadow.map = null;
+    key.shadow.mapSize.set(size, size);
+    renderer.shadowMap.needsUpdate = true;
+  }
+  resize();
+}
+
 export function resize() {
   const { clientWidth: w, clientHeight: h } = wrap;
   if (w < 1 || h < 1) return false;
-  const ratio = state.viewMode === "plan" ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
+  const ratio = state.viewMode === "plan" ? 1 : Math.min(window.devicePixelRatio || 1, monitor.profile.ratio);
   const changed = lastViewport.width !== w || lastViewport.height !== h || lastViewport.ratio !== ratio;
   perspCamera.aspect = w / h;
   perspCamera.updateProjectionMatrix();
@@ -350,7 +362,12 @@ export function drawScene({ sceneChanged = false, effectsChanged = false } = {})
   try {
     if (!updateScene && key.shadow.map) shadows.autoUpdate = false;
     scene.background = null;
-    withCanvasLayers({ floorsGroup, wallsGroup, zonesGroup, furnitureGroup }, () => renderer.render(scene, camera));
+    const measuring = state.wallDisplay && timings.start(renderer.getContext(), performance.now());
+    try {
+      withCanvasLayers({ floorsGroup, wallsGroup, zonesGroup, furnitureGroup }, () => renderer.render(scene, camera));
+    } finally {
+      if (measuring) timings.end();
+    }
   } finally {
     scene.background = background;
     shadows.autoUpdate = auto;

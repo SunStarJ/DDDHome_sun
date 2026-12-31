@@ -1,3 +1,6 @@
+import { monitor, timings } from './sun-performance.js';
+import { state } from './state.js';
+import { canvas, renderer } from './scene.js';
 import { gridRows } from './sun-alerts.js';
 import { ha } from './devices-panel.js';
 
@@ -261,6 +264,40 @@ export function mountOverview(root, place) {
     }
     #rail.floating.split .ring {background:radial-gradient(circle,#223239 58%,transparent 60%),conic-gradient(var(--color) var(--amount),#ffffff13 0)}
   `;
+  const perf = document.createElement('section');
+  perf.id = 'wall-perf';
+  if (state.wallDisplay) {
+    css.textContent += `
+      #rail #wall-perf{padding:8px 14px;font-variant-numeric:tabular-nums}
+      #rail #wall-perf .perf-title{display:flex;gap:6px;align-items:center;color:#a8ddd3;font-size:12px}
+      #rail #wall-perf .perf-title::before{content:"";width:6px;height:6px;border-radius:50%;background:#8ce3c3}
+      #rail #wall-perf em{margin-left:auto;font:500 11px system-ui;color:#a6d6f7}
+      #rail #wall-perf .stats{display:flex;justify-content:space-between;gap:6px;margin-top:7px;font:600 13px system-ui}
+      #rail #wall-perf small{display:block;font:400 10px/17px system-ui;color:#aac2c6}
+      #rail #wall-perf .stats span:last-child{text-align:right}
+      #rail #wall-perf .work{margin-top:5px}
+      #rail.floating.split #weatherStack>#wall-perf{border-top:1px solid var(--edge)}
+      #rail aside.fold+#wall-perf{display:none}
+    `;
+    const fold = /SM-F926/i.test(navigator.userAgent);
+    perf.innerHTML = `<div class="perf-title">${fold ? 'Fold3' : '本机'} · 渲染监测<em></em></div>
+      <div class="stats"><span><small>CPU 主线程</small><b></b></span><span><small>GPU 绘制</small><b></b></span><span><small>三维帧率</small><b></b></span></div>
+      <small class="work"></small>`;
+    $('aside').after(perf);
+  }
+  function updateMonitor() {
+    if (!state.wallDisplay) return;
+    const fps = monitor.reading(performance.now());
+    const { cpu, gpu, supported } = timings.read();
+    const [main, graphics, rate] = perf.querySelectorAll('b');
+    const ms = n => Number.isFinite(n) ? n.toFixed(1)+' ms' : '采样中';
+    main.textContent = ms(cpu);
+    graphics.textContent = supported ? ms(gpu) : '不支持';
+    rate.textContent = fps ? Math.round(fps)+' FPS' : '按需';
+    perf.querySelector('em').textContent = monitor.profile.name+' · '+monitor.profile.shadow+' 阴影';
+    const { calls } = renderer.info.render;
+    perf.querySelector('.work').textContent = '最近采样 · '+canvas.width+'×'+canvas.height+' · '+calls+' 次绘制';
+  }
   const panels = [...summary.querySelectorAll('.body')];
   const energy = document.createElement('div');
   energy.id = 'energy';
@@ -314,10 +351,12 @@ export function mountOverview(root, place) {
       if (wide.matches) {
         rail.prepend(toggle, left);
         left.append(clock, $('aside'));
+        if (state.wallDisplay) left.append(perf);
         rail.insertBefore(tools, summary);
       } else {
         $('header').insertBefore(tools, $('#fold'));
         rail.prepend(clock, $('aside'));
+        if (state.wallDisplay) $('aside').after(perf);
         toggle.remove();
         left.remove();
       }
@@ -373,6 +412,7 @@ export function mountOverview(root, place) {
     }
   }
   function draw() {
+    updateMonitor();
     const now = Date.now();
     const [h, m, sec] = time.format(now).split(':');
     $('time').textContent = h + ':' + m;

@@ -1,3 +1,4 @@
+import { monitor } from './sun-performance.js';
 import { Vector3 } from 'three';
 import { canvas, camera } from './scene.js';
 import { state } from './state.js';
@@ -42,8 +43,8 @@ export function mountPrecipitation(root) {
   const particles = [], splashes = [];
   function draw(now) {
     frame = requestAnimationFrame(draw);
-    if (now-last < 33) return;
-    const dt = Math.min(.06,(now-last)/1000);
+    if (now-last < monitor.profile.weatherMs) return;
+    const dt = Math.min(.12,(now-last)/1000);
     last = now;
     const box = canvas.getBoundingClientRect();
     const w = Math.round(box.width), h = Math.round(box.height);
@@ -57,7 +58,8 @@ export function mountPrecipitation(root) {
       .map(n=>n.getBoundingClientRect()).filter(r=>r.width && r.height)
       .map(r=>({x:r.left-box.left,y:r.top-box.top,w:r.width,h:r.height}));
     const snow = mode.includes('snowy');
-    const count = Math.min(400,Math.round(w*h/(mode==='pouring'?4300:snow?6900:9000)));
+    const count = Math.min(monitor.profile.particles,Math.round(w*h*monitor.profile.particles/400/(mode==='pouring'?4300:snow?6900:9000)));
+    if (particles.length > count) particles.length = count;
     while (particles.length < count) {
       const flake = snow && (mode==='snowy' || Math.random()<.6);
       particles.push({x:Math.random()*w,y:Math.random()*h,flake,z:Math.random(),phase:Math.random()*6.28});
