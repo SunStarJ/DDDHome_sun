@@ -48,7 +48,7 @@
   <link rel="stylesheet" href="css/collection-members.css" />
   <link rel="stylesheet" href="css/collection-canvas.css" />
   <link rel="stylesheet" href="css/collection-position.css" />
-  <link rel="stylesheet" href="css/sun-preview.css?v=sun123" />
+  <link rel="stylesheet" href="css/sun-preview.css?v=sun124" />
 </head>
 <body class="app-loading proposal-ui">
   <div id="boot-loader" role="progressbar" aria-label="正在加载户型" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -351,6 +351,11 @@
             <path d="m10 4 2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4L10 4ZM19 2v6m-3-3h6"/>
           </svg>
           <span class="tab-name">场景</span>
+        </button>
+        <button type="button" class="tab-item" id="lights-off" aria-label="关闭本层全部灯光" title="关闭本层全部灯光">
+          <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 3l18 18M9 16c-.2-3-4-3.5-3.5-8M9 3.2A6.5 6.5 0 0 1 17 13M9 16h6m-5.5 3h5m-3.5 2.5h2"/>
+          </svg>
         </button>
         <button type="button" class="tab-item" id="sun-kiosk" aria-label="大屏模式" aria-pressed="false" title="开启大屏模式">
           <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -802,7 +807,7 @@
     <span></span>
   </div>
 
-  <script type="module" src="js/main.js?v=sun123"></script>
+  <script type="module" src="js/main.js?v=sun124"></script>
   <script type="module" src="js/mobile-ui.js?v=mcu47-mobile"></script>
   <script type="module">
     window.addEventListener("error", (e) => {

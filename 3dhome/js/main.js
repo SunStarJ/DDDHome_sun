@@ -81,7 +81,7 @@ import { deviceCapabilities } from './device-capabilities.js';
 import { applyHaEventToDevices, syncDevicesFromHa } from './ha-client.js';
 import { initContextMenu, registerContextMenuHooks } from "./context-menu.js";
 import { snapToNearestWall } from "./editor.js";
-import { applyDaylight, DEFAULT_DAYLIGHT_TIME } from "./daylight.js";
+import { syncSolar, applyDaylight, DEFAULT_DAYLIGHT_TIME } from "./daylight.js";
 import { DEVICE_LAYERS, previewLayerId } from './device-organization.js';
 import { initCollectionPanel, openCollectionPanel, closeCollectionPanel } from './collection-panel.js';
 import { initCollectionCard } from './collection-card.js';
@@ -694,6 +694,38 @@ async function rememberPreference(key, value) {
   if (state.controlOnly) return;
   if (!await savePreference(key, value)) toast('界面偏好未保存到 SQLite，当前页面仍可使用', 'warn');
 }
+
+// Only the preview follows the HA sun. Keep the editor slider independent.
+const refreshSun = () => syncSolar(ha.ready && ha.status === 'connected' ? ha.getState('sun.sun') : null);
+setInterval(refreshSun, 3000);
+document.addEventListener('visibilitychange', refreshSun);
+
+$('lights-off').addEventListener('click', async ({ currentTarget: button }) => {
+  if (button.disabled || state.editMode || state.suppressHaWrite || !isFloorSceneReady()) return;
+  if (!ha.ready || ha.status !== 'connected') return toast('未连接 Home Assistant', 'warn');
+  const lights = new Map(state.devices.filter(d => d.type === 'light' && /^(light|switch)\./.test(d.entityId))
+    .map(d => [d.entityId, d]));
+  if (!lights.size) return toast('本层没有已绑定的灯', 'warn');
+  const tasks = [];
+  let skipped = 0;
+  for (const [id, device] of lights) {
+    const status = ha.getState(id)?.state;
+    if (status === 'off') continue;
+    const task = status === 'on' && devicePowerTask(device, false);
+    if (task) tasks.push(task);
+    else skipped++;
+  }
+  if (!tasks.length && !skipped) return toast('本层灯光已全部关闭', 'success');
+  button.disabled = true;
+  try {
+    const results = await Promise.allSettled(tasks.map(async run => run()));
+    const done = results.filter(r => r.status === 'fulfilled' && r.value).length;
+    const missed = skipped + tasks.length - done;
+    toast(missed ? `关灯指令完成 ${done} 盏，未完成 ${missed} 盏` : `已发送关灯指令 · ${done} 盏`, missed ? 'warn' : 'success');
+  } finally {
+    button.disabled = false;
+  }
+});
 
 // Daylight slider
 $("daylight-slider")?.addEventListener("input", (e) => {
