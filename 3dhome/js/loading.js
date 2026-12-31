@@ -55,6 +55,9 @@
   };
   document.getElementById('boot-retry').addEventListener('click', () => location.reload());
   window.addEventListener('error', event => {
+    // A blocked, externally injected analytics script must not prevent the scene from opening.
+    if (event.target?.tagName === 'SCRIPT' && event.target.src &&
+        new URL(event.target.src,location.href).origin !== location.origin) return;
     if (event instanceof ErrorEvent || event.target?.tagName === 'SCRIPT') window.appLoading.fail();
   }, true);
   window.addEventListener('unhandledrejection', () => window.appLoading.fail());

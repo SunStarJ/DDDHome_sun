@@ -85,6 +85,7 @@ export async function mountCards(root,ha,state,perf){
      n.toggleAttribute('data-selected',editing&&(selected===c.id||(selected==='festival'&&c.id==='clock')))
      n.style.opacity=c.opacity/100
      if(c.id==='alerts')continue
+     if(c.id==='perf')state.cardTiming=!hidden
      const box=c.pos.startsWith('l')?left:right
      n.classList.add('studio-item')
      n.style.zoom=c.size/100
@@ -159,6 +160,7 @@ export async function mountCards(root,ha,state,perf){
    }
    for(const el of custom.values())el.remove()
    right.append(...panels);panels[2].append(nodes.power)
+   state.cardTiming=false
    if(!state.wallDisplay)perf.remove()
  })
  let lastCount=-1
@@ -170,6 +172,7 @@ export async function mountCards(root,ha,state,perf){
    const lock=document.createElement('style')
    lock.textContent='body>*:not(#ddd-climate),body>*:not(#ddd-climate) *{pointer-events:none!important}'
    document.head.append(lock)
+   for(const el of document.body.children)if(el!==root.host && el.id!=='boot-loader')el.inert=true
    root.addEventListener('click',e=>{e.stopPropagation();e.preventDefault()},true)
    window.cardDemo={arrange,get entities(){
      return [...ha.states.values()].filter(s=>/^(person|weather|sensor)\./.test(s.entity_id)).map(s=>({

@@ -18,7 +18,7 @@ export function createMonitor() {
       return elapsed >= 400 ? frames * 1000 / elapsed : fps;
     },
     // Only adjacent WebGL draws count. HUD refreshes and idle gaps end a sample.
-    record(now, drawn) {
+    record(now, drawn, adaptive = true) {
       if (!drawn || now - previous > 500 || now <= previous) reset();
       if (!drawn) return false;
       const gap = now - previous;
@@ -29,6 +29,7 @@ export function createMonitor() {
       if (elapsed < 2000) return false;
       fps = frames * 1000 / elapsed;
       elapsed = frames = 0;
+      if (!adaptive) return false;
       slow = fps < 25 ? slow + 1 : 0;
       fast = fps >= 40 ? fast + 1 : 0;
       const next = slow >= 3 ? Math.min(tier+1,profiles.length-1) : fast >= 15 ? Math.max(0,tier-1) : tier;

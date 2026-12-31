@@ -362,7 +362,7 @@ export function drawScene({ sceneChanged = false, effectsChanged = false } = {})
   try {
     if (!updateScene && key.shadow.map) shadows.autoUpdate = false;
     scene.background = null;
-    const measuring = state.wallDisplay && timings.start(renderer.getContext(), performance.now());
+    const measuring = (state.wallDisplay || state.cardTiming) && timings.start(renderer.getContext(), performance.now());
     try {
       withCanvasLayers({ floorsGroup, wallsGroup, zonesGroup, furnitureGroup }, () => renderer.render(scene, camera));
     } finally {

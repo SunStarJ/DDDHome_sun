@@ -485,8 +485,9 @@ function animate() {
     sceneChanged: bindingChanged || furnitureMoving || floorMoving || viewMoving || focusMoving || selectionMoving,
     effectsChanged: applianceMoving || zonePulse || lightMoving,
   });
-  if (state.wallDisplay && draw) timings.mainThread(performance.now()-now);
-  if (state.wallDisplay && monitor.record(now, !!draw && ready && !document.hidden && state.viewMode !== 'plan')) {
+  if ((state.wallDisplay || state.cardTiming) && draw) timings.mainThread(performance.now()-now);
+  if ((state.wallDisplay || state.cardTiming) &&
+      monitor.record(now, !!draw && ready && !document.hidden && state.viewMode !== 'plan', state.wallDisplay) && state.wallDisplay) {
     applyWallProfile();
   }
   tickEditorPreview(now, !!draw);
@@ -687,7 +688,7 @@ async function bootLayout() {
   await new Promise(requestAnimationFrame);
   await window.appLoading?.complete();
   if (preferences && !preferences.guided && !state.familyMode) initGuide(demo);
-  setInterval(autoSave, 30_000);
+  if (!new URLSearchParams(location.search).has('cardStudio')) setInterval(autoSave, 30_000);
 }
 
 import { setupKiosk } from './sun-kiosk.js';

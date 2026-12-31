@@ -289,7 +289,7 @@ export function mountOverview(root, place) {
     perf.innerHTML = `<div class="perf-title">${fold ? 'Fold3' : '本机'} · 渲染监测<em></em></div>
       <div class="stats"><span><small>CPU 主线程</small><b></b></span><span><small>GPU 绘制</small><b></b></span><span><small>三维帧率</small><b></b></span></div>
       <small class="work"></small>`;
-    $('aside').after(perf);
+    if (state.wallDisplay) $('aside').after(perf);
   }
   function updateMonitor() {
     if (!perf.isConnected || !perf.offsetHeight) return;
@@ -300,7 +300,7 @@ export function mountOverview(root, place) {
     main.textContent = ms(cpu);
     graphics.textContent = supported ? ms(gpu) : '不支持';
     rate.textContent = fps ? Math.round(fps)+' FPS' : '按需';
-    perf.querySelector('em').textContent = monitor.profile.name+' · '+monitor.profile.shadow+' 阴影';
+    perf.querySelector('em').textContent = !state.wallDisplay ? '本机采样' : monitor.profile.name+' · '+monitor.profile.shadow+' 阴影';
     const { calls } = renderer.info.render;
     perf.querySelector('.work').textContent = '最近采样 · '+canvas.width+'×'+canvas.height+' · '+calls+' 次绘制';
   }
