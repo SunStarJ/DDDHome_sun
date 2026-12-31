@@ -466,6 +466,7 @@ export function applyHaStateToDevice(dev, state) {
   if (dev.stateText === "unavailable") dev.stateText = "";
   const attrs = state.attributes || {};
 
+  const useHaName = attrs.friendly_name && !dev.nameLocked && !(dev.type === "light" && dev.name?.trim());
   if (domain === "light") {
     dev.on = state.state === "on";
     if (attrs.brightness != null) {
@@ -480,36 +481,36 @@ export function applyHaStateToDevice(dev, state) {
     } else if (attrs.color_temp != null && attrs.color_temp > 0) {
       dev.kelvin = Math.round(1e6 / attrs.color_temp);
     }
-    if (attrs.friendly_name && !dev.nameLocked) {
+    if (useHaName) {
       dev.name = attrs.friendly_name;
     }
   } else if (domain === "switch" || domain === "input_boolean") {
     dev.on = state.state === "on";
     if (dev.type === 'light' && domain === 'switch') dev.brightness = dev.on ? 100 : 0;
-    if (attrs.friendly_name && !dev.nameLocked) dev.name = attrs.friendly_name;
+    if (useHaName) dev.name = attrs.friendly_name;
   } else if (domain === "binary_sensor") {
     dev.on = state.state === "on";
     dev.stateText = state.state;
     if (attrs.device_class) dev.deviceClass = attrs.device_class;
-    if (attrs.friendly_name && !dev.nameLocked) dev.name = attrs.friendly_name;
+    if (useHaName) dev.name = attrs.friendly_name;
   } else if (domain === "cover") {
     dev.on = state.state !== "closed";
     if (attrs.current_position != null) dev.brightness = Math.round(Number(attrs.current_position));
-    if (attrs.friendly_name && !dev.nameLocked) dev.name = attrs.friendly_name;
+    if (useHaName) dev.name = attrs.friendly_name;
   } else if (domain === "fan") {
     dev.on = state.state === "on";
     if (attrs.percentage != null) dev.brightness = Math.round(Number(attrs.percentage));
-    if (attrs.friendly_name && !dev.nameLocked) dev.name = attrs.friendly_name;
+    if (useHaName) dev.name = attrs.friendly_name;
   } else if (domain === "sensor") {
     dev.stateText = state.state;
     dev.unit = attrs.unit_of_measurement || "";
     dev.on = true;
-    if (attrs.friendly_name && !dev.nameLocked) dev.name = attrs.friendly_name;
+    if (useHaName) dev.name = attrs.friendly_name;
   } else if (domain === 'climate') {
     dev.on = state.state !== 'off'; dev.hvacMode = state.state;
     dev.temperature = Number.isFinite(attrs.temperature) ? attrs.temperature : null;
     dev.stateText = state.state; dev.unit = attrs.temperature_unit || '°C';
-    if (attrs.friendly_name && !dev.nameLocked) dev.name = attrs.friendly_name;
+    if (useHaName) dev.name = attrs.friendly_name;
   } else if (domain === 'scene' || domain === 'script') {
     dev.stateText = state.state; dev.on = domain === 'script' && state.state === 'on';
   } else if (domain === 'camera') {

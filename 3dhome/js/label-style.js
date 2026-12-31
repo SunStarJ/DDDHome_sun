@@ -97,6 +97,25 @@ export function initLabelStyleMenu(saved, onSelect) {
   selected = LABEL_STYLES.find(style => style.id === saved) ?? LABEL_STYLES[0];
   const toggle = document.getElementById('label-style-toggle');
   const menu = document.getElementById('label-style-menu');
+  const offline = document.createElement('button');
+  offline.type = 'button';
+  offline.setAttribute('role','menuitemcheckbox');
+  offline.id = 'offline-toggle';
+  offline.tabIndex = 0;
+  const apply = hidden => {
+    state.hideOffline = hidden;
+    offline.setAttribute('aria-checked',String(hidden));
+    offline.textContent = (hidden ? '✓ ' : '○ ') + '隐藏离线标注';
+  };
+  apply(false);
+  try { apply(localStorage.getItem('sun-hide-offline') === '1'); } catch {}
+  offline.onclick = () => {
+    apply(!state.hideOffline);
+    try { localStorage.setItem('sun-hide-offline',state.hideOffline ? '1' : '0'); } catch {}
+    document.dispatchEvent(new Event('sun-label-filter'));
+    close(true);
+  };
+  menu.append(offline);
   const sample = { kind: 'device', type: 'light', name: '客厅主灯', value: '75%', on: true, brightness: 75 };
   const options = LABEL_STYLES.map(style => {
     const option = document.createElement('button');
@@ -143,12 +162,13 @@ export function initLabelStyleMenu(saved, onSelect) {
   });
   document.addEventListener('keydown', event => {
     if (menu.hidden) return;
-    const index = options.indexOf(document.activeElement);
-    const count = options.length;
+    const buttons = [offline,...options];
+    const index = buttons.indexOf(document.activeElement);
+    const count = buttons.length;
     switch (event.key) {
-      case 'ArrowDown': options[(index + 1) % count].focus(); break;
-      case 'ArrowUp': options[(index + count - 1) % count].focus(); break;
-      case 'Home': options[0].focus(); break;
+      case 'ArrowDown': buttons[(index + 1) % count].focus(); break;
+      case 'ArrowUp': buttons[(index + count - 1) % count].focus(); break;
+      case 'Home': offline.focus(); break;
       case 'End': options.at(-1).focus(); break;
       case 'Escape': close(true); break;
       default: return;

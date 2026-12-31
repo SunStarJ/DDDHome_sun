@@ -476,6 +476,8 @@ export function currentLabelItems() {
     // The plan has its own existing marker and caption placement.
     if (plan && device.collectionId && device.type !== 'light') nonLightGroups.add(device.collectionId);
     if (!matchesDeviceFilter(device)) continue;
+    if (state.hideOffline && !state.editMode && hasHaBinding(device) &&
+        (device.haUnavailable || !isDeviceOnlineHook(device))) continue;
     const label = labelSettings(device.label);
     if (label.visible && (label.showName || label.showState)) labeled.push(device);
   }
@@ -555,6 +557,10 @@ export function setPreviewCollection(id) {
   showCollectionCard(id);
 }
 
+document.addEventListener('sun-label-filter', () => {
+  rebuildDeviceLabels();
+  requestRender();
+});
 export function rebuildDeviceLabels() {
   syncDeviceModels();
   const { devices, collections } = labelOrganization();
@@ -704,6 +710,7 @@ export function rebuildDeviceLabels() {
         el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
       }
     }
+    el.classList.toggle('sun-offline',item.haUnavailable || item.value === '离线');
     const focused = !!item.expandedMember;
     el.classList.toggle("expanded-light", focused);
     el.classList.remove("compact-device");

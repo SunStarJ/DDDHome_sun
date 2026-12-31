@@ -56,7 +56,10 @@ export function createSmartLabels(root, requestRender, place, placeLeader) {
     const band = smartDetail(options.zoom);
     if (!same || (!navigating && (last.band !== band ||
       targets.some((t, i) => t.x !== last.targets[i].x || t.y !== last.targets[i].y)))) {
-      const slots = layoutSmartLabels(targets, { ...options, opened });
+      // Prefer separated readable captions and leaders before collapsing to icons.
+      const named = options.width >= 1000 && targets.length <= 12 && band === 'short' && !opened.size &&
+        !targets.some((a,i)=>targets.slice(i+1).some(b=>Math.hypot(a.x-b.x,a.y-b.y)<10));
+      const slots = layoutSmartLabels(targets, { ...options, opened, named });
       const placements = new Map();
       const used = new Set();
       for (const { target, members, x, y, mode, side, rect } of slots) {

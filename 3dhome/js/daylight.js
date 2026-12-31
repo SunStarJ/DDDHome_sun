@@ -10,6 +10,12 @@ export const DEFAULT_DAYLIGHT_TIME = 22;
 let currentTime = DEFAULT_DAYLIGHT_TIME;
 let sceneCorrection = 1;
 let solar = null;
+let sky = '';
+export function setSky(condition) {
+  if (condition === sky) return;
+  sky = condition;
+  applyDaylight();
+}
 
 export function syncSolar(entity) {
   const { azimuth, elevation } = entity?.attributes ?? {};
@@ -71,6 +77,15 @@ export function applyDaylight(hour = currentTime) {
     key.intensity = (0.17 + direct * (1.85 + noon * 1.02)) * sceneCorrection;
   }
 
+  if (sun && sun.elevation > 0) {
+    const wet = /rain|snow|pour|hail|fog/.test(sky);
+    const cover = wet ? .62 : sky === 'cloudy' ? .42 : sky === 'partlycloudy' ? .16 : 0;
+    key.intensity *= 1-cover;
+    key.shadow.intensity *= 1-cover*.7;
+    key.color.lerp(new THREE.Color(0xc5dffe),cover);
+  }
+  document.documentElement.style.setProperty('--sun-brightness',
+    String(sun ? .9+.1*THREE.MathUtils.smoothstep(sun.elevation,-6,0) : 1));
   amb.intensity = (0.09 + noon * 0.35) * sceneCorrection;
   amb.color.copy(lerpColor(0x909caf, 0xb8c4d0, noon));
 

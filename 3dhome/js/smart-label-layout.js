@@ -14,8 +14,8 @@ function nearest(point, blocked, width, height, limit, halfWidth = HALF) {
 
 // A deliberate tap on a pile asks "which devices are here?". Prefer two
 // outward-facing columns of named buttons over a grid of identical bulbs.
-function reveal(target, blocked, width, height) {
-  for (const mode of ['full', 'short']) {
+function reveal(target, blocked, width, height, modes = ['full','short']) {
+  for (const mode of modes) {
     const halfWidth = target.size[mode] / 2;
     if (halfWidth <= HALF) continue;
     let best, distance = 210;
@@ -56,7 +56,7 @@ function caption(slot, blocked, width, detail) {
   }
 }
 
-export function layoutSmartLabels(targets, { width, height, obstacles, zoom, opened }) {
+export function layoutSmartLabels(targets, { width, height, obstacles, zoom, opened, named = false }) {
   const slots = [];
   const blocked = obstacles.slice();
   const detail = smartDetail(zoom);
@@ -65,6 +65,14 @@ export function layoutSmartLabels(targets, { width, height, obstacles, zoom, ope
   const order = opened.size ? [...targets].sort((a, b) => Number(opened.has(a.id)) - Number(opened.has(b.id))) : targets;
   for (const target of order) {
     if (target.x < 0 || target.y < 0 || target.x > width || target.y > height) continue;
+    if (named && target.kind !== 'collection' && !opened.has(target.id)) {
+      const slot = reveal(target, blocked, width, height, ['short']);
+      if (slot && Math.hypot(slot.y-target.y, (slot.side === 'left' ? slot.rect.right-24 : slot.rect.left+24)-target.x) < 90) {
+        blocked.push(slot.rect);
+        slots.push(slot);
+        continue;
+      }
+    }
     if (opened.has(target.id)) {
       const named = reveal(target, blocked, width, height);
       if (named) {

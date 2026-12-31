@@ -1,6 +1,7 @@
 import { monitor, timings } from './sun-performance.js';
 import { state } from './state.js';
 import { canvas, renderer } from './scene.js';
+import { activityPanel, macCountdown, nextSolar } from './sun-activity.js';
 import { gridRows } from './sun-alerts.js';
 import { ha } from './devices-panel.js';
 
@@ -47,7 +48,7 @@ export function macStatus({ relay, watts, active, heartbeat, tracker }, now) {
   if (value(relay) === 'off') return power > 0 ? '信号冲突' : '插座断电';
   if (recent && value(active) === 'on' && fresh(active, now)) return '使用中';
   if (fresh(tracker, now) && value(tracker) === 'home') return '网络在线';
-  if (recent) return '近期上报';
+  if (recent) return value(active)==='off' ? '待机' : '近期上报';
   if (power > 0) return '插座有负载';
   if (value(relay) === 'on') return '插座供电';
   return '状态未知';
@@ -124,7 +125,7 @@ export function mountOverview(root, place) {
    #clock time{display:block;font:700 clamp(90px,6.2vw,101px)/1.03 "Segoe UI",system-ui,sans-serif;letter-spacing:-.047em;font-variant-numeric:tabular-nums;color:#f7fffd;text-shadow:0 2px 7px #10252e88}
    #clock #sec{position:absolute;right:16px;bottom:13px;font-size:16px;color:#a8dacf}
    #clock #sec:after{content:' 秒';font-size:11px}
-   #clock #calendar{font-size:14px;letter-spacing:.5px}
+   #clock #calendar{font-size:clamp(11px,.9vw,13px);letter-spacing:0}
    #rail #dial{position:absolute;right:12px;top:10px;width:46px;height:46px;opacity:.94}
    #rail #clock .zone{font-size:13px;font-weight:600}
  }
@@ -162,6 +163,7 @@ export function mountOverview(root, place) {
     Object.assign(prefs, JSON.parse(localStorage.getItem(key) || '{}'));
   } catch {}
   const titles = ['家庭成员', '设备状态', '家庭基础设施'];
+
   const clock = document.createElement('div');
   clock.id = 'clock';
   clock.innerHTML =
@@ -299,6 +301,7 @@ export function mountOverview(root, place) {
     perf.querySelector('.work').textContent = '最近采样 · '+canvas.width+'×'+canvas.height+' · '+calls+' 次绘制';
   }
   const panels = [...summary.querySelectorAll('.body')];
+  const activity = activityPanel(root,panels[1]);
   const energy = document.createElement('div');
   energy.id = 'energy';
   panels[2].after(energy);
@@ -434,7 +437,10 @@ export function mountOverview(root, place) {
     ])
       $('#' + id).setAttribute('transform', 'rotate(' + angle + ' 50 50)');
 
-    $('#calendar').textContent = date.format(now).replace('周', '　周');
+    const live = ha.ready && ha.status === 'connected';
+    const next = live && nextSolar(ha.getState('sun.sun'),now);
+    $('#calendar').textContent = date.format(now).replace('周',' 周') + (next && !phone ? ' · '+next : '');
+    activity(live && !document.querySelector('#device-card-dialog[open]') ? ha.states : null,now);
     if (!ha.ready || ha.status !== 'connected') {
 
       energy.replaceChildren();
@@ -479,16 +485,18 @@ export function mountOverview(root, place) {
       );
     const tracker = base && ha.getState('device_tracker.' + base);
     const heartbeat = mac('last_update_trigger');
-    const status = macStatus({ active, heartbeat, watts, relay, tracker }, now);
+    const countdown = macCountdown(ha.states,watts,relay,now);
+    const status = countdown || (relay && !valid(relay) ? '插座离线' :
+      macStatus({ active, heartbeat, watts, relay, tracker }, now));
     const app = value(mac('frontmost_app')),
       connection = value(mac('connection_type'));
-    const power =
+    const power = value(relay)==='off' ? '已关闭' :
       value(watts) == null ? '功率未知' : (fresh(watts, now) ? '' : '上次 ') + esc(watts.state) + ' W';
-    const extras = [connection && esc(connection), app && '上次应用 ' + esc(app)].filter(Boolean).join(' · ');
+    const extras = value(relay)==='off' ? '' : [connection && esc(connection), app && '上次应用 ' + esc(app)].filter(Boolean).join(' · ');
     update(
       1,
       active || watts
-        ? `<div class="mac">${computer}<div><b>Mac mini</b><small class="${status === '使用中' || status === '网络在线' ? 'ok' : ''}">${status}</small></div><span class="power" title="Mac 计量插座功率，不代表电脑在线">${icon('bolt')} ${power}</span></div><div class="sub">${icon('wifi')}${extras}</div>`
+        ? `<div class="mac">${computer}<div><b>Mac mini</b><small class="${status === '使用中' || status === '网络在线' ? 'ok' : ''}">${status}</small></div><span class="power" title="Mac 计量插座功率，不代表电脑在线">${icon('bolt')} ${power}</span></div>${extras ? '<div class="sub">'+icon('wifi')+extras+'</div>' : ''}`
         : '<small>未找到 Mac mini</small>',
     );
     const cpu = find(/_monitor_cpu_percent$/),
@@ -504,11 +512,11 @@ export function mountOverview(root, place) {
     const gridPower = accounts.length ? '<details class="grid-power"><summary>国家电网' + accounts.map(a =>
       `<span class="daily"><b>${icon('bolt')}${a.tail}</b><span><small>昨日·度</small>${a.previous_daily_usage ?? '—'}</span><span><small>本月·度</small>${a.current_month_usage ?? '—'}</span><span><small>余额·元</small>${a.account_balance ?? '—'}</span></span>`
     ).join('') + '</summary>' + accounts.map(a =>
-      `<div class="bill"><div><b>尾号 ${a.tail}</b><small>电量·度</small><small>电费·元</small></div>
+      `<div class="bill"><small>${now-a.reported>86400000?'数据较旧 · ':''}上报 ${new Date(a.reported).toLocaleString('zh-CN',{...cn,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small><div><b>尾号 ${a.tail}</b><small>电量·度</small><small>电费·元</small></div>
        <div><span>上期结算</span><span>${a.previous_settled_month_usage ?? '—'}</span><span>${a.previous_settled_month_charge ?? '—'}</span></div>
        <div><span>本年累计</span><span>${a.current_year_usage ?? '—'}</span><span>${a.current_year_charge ?? '—'}</span></div>
        ${a.amount_due != null ? `<div><span>应交金额</span><span></span><span>${a.amount_due} 元</span></div>` : ''}</div>`
-    ).join('') + '</details>' : '';
+    ).join('') + '</details>' : ha.gridMeterTail ? '<div class="grid-power"><small>国家电网 · 暂无近期数据</small></div>' : '';
     if (energy.cached !== gridPower) {
       const expanded = energy.querySelector('details')?.open;
       energy.innerHTML = gridPower;

@@ -50,6 +50,10 @@ export function collectAlerts(states, now = Date.now()) {
         shortage?.state === 'off' && reported(shortage) > at ||
         ['正常','无故障'].includes(fault?.state) && reported(fault) > at ||
         s.state === 'on' && Date.parse(s.last_changed) > at;
+      if (recent(water, 24) && water.attributes?.unit_of_measurement === '%' &&
+          number(water) > 0 && number(water) <= 20 && !empty) {
+        add('water',room + '加湿器','水量 '+number(water)+'%');
+      }
       if (empty || (!refilled && at <= now && now - at < hour)) {
         add('water', room + '加湿器', empty ? '缺水' : '刚刚报告缺水');
       }
@@ -107,8 +111,7 @@ export function mountAlerts(root) {
   let last, expanded = false, rows = [];
   function draw() {
     if (!rows.length) expanded = false;
-    const index = rows.length ? Math.floor(Date.now() / 7000) % rows.length : 0;
-    const key = JSON.stringify([rows, expanded, expanded ? 0 : index]);
+    const key = JSON.stringify([rows, expanded]);
     if (last === key) return;
     last = key;
     box.hidden = !rows.length;
@@ -116,22 +119,24 @@ export function mountAlerts(root) {
     box.title = rows.length === 1 ? rows[0].label + ' · ' + rows[0].detail : expanded ? '收起提醒' : '查看全部提醒';
     box.replaceChildren();
     if (!rows.length) return;
-    for (const item of expanded ? rows : [rows[index]]) {
+    const summary = {kind:rows[0].kind,label:'提醒',detail:String(rows.length)};
+    for (const item of expanded ? rows : [summary]) {
       const line = document.createElement('div');
       line.className = item.kind;
       line.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path/></svg><span></span><b></b>';
       line.querySelector('path').setAttribute('d', paths[item.kind]);
       line.querySelector('span').textContent = item.label;
       line.querySelector('b').textContent = item.detail;
-      if (!expanded && rows.length > 1) {
-        const count = document.createElement('small');
-        count.textContent = (index + 1) + '/' + rows.length;
-        line.append(count);
-      }
       box.append(line);
     }
   }
-  box.onclick = () => { if (rows.length > 1) { expanded = !expanded; draw(); } };
+  let timer;
+  box.onclick = () => {
+    expanded = !expanded;
+    clearTimeout(timer);
+    if (expanded) timer = setTimeout(()=>{ expanded=false;draw(); },15000);
+    draw();
+  };
   window.addEventListener('pointerdown', e => {
     if (expanded && !e.composedPath().includes(box)) { expanded = false; draw(); }
   }, true);
@@ -146,7 +151,9 @@ export function gridRows(states, now = Date.now()) {
     if (!m || !usable(s) || !/^-?\d+(\.\d+)?$/.test(s.state) || !(now - reported(s) <= 48 * hour)) continue;
     if (s.attributes?.unit_of_measurement !== (/(_charge|account_balance|amount_due)$/.test(m[3]) ? 'CNY' : 'kWh')) continue;
     if (!accounts.has(m[1])) accounts.set(m[1], { tail: m[2] });
-    accounts.get(m[1])[m[3]] = Number(s.state).toFixed(2);
+    const row = accounts.get(m[1]);
+    row.reported = Math.max(row.reported ?? 0, reported(s));
+    row[m[3]] = Number(s.state).toFixed(2);
   }
   return [...accounts.values()].sort((a,b) => a.tail.localeCompare(b.tail));
 }

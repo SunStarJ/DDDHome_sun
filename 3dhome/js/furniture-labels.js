@@ -78,7 +78,7 @@ export function projectFurnitureLabels(rect = wrap.getBoundingClientRect(), devi
       if (displayKey && shown.has(displayKey)) continue;
       if (!settings.visible || (!settings.showName && !settings.showState)) continue;
       const info = hooks.describe?.(obj);
-      if (!info) continue;
+      if (!info || (!state.editMode && state.hideOffline && info.value === '离线')) continue;
       if (displayKey) shown.add(displayKey);
       active.add(id);
       let el = labels.get(id);
@@ -125,6 +125,7 @@ export function projectFurnitureLabels(rect = wrap.getBoundingClientRect(), devi
         el.title = title;
         el.setAttribute('aria-label', title);
       }
+      el.classList.toggle('sun-offline',info.value === '离线');
       el.classList.toggle('on', !!info.on);
       el.classList.toggle('off', !info.on);
       el.classList.toggle('selected', state.selected === obj);

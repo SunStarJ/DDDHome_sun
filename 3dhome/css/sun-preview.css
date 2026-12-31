@@ -1,3 +1,7 @@
+body:not(.edit-mode) #labels .sun-offline:not(:hover):not(:focus-visible){opacity:.48!important;filter:saturate(.35)}
+@media(min-width:1000px){#labels .label-face[data-style=smart] .smart-short{max-width:106px}}
+#label-style-menu #offline-toggle{display:block;width:100%;padding:9px 14px;text-align:left;color:#a6e4d5;border-bottom:1px solid #ffffff20}
+body.ddd-float:not(.edit-mode) #canvas-wrap{transition:opacity .28s,filter 2s;filter:brightness(var(--sun-brightness,1))}
 /* Sun display mode: keep editor navigation and device detail dialogs intact. */
 body.proposal-ui:not(.edit-mode) :is(.ui-stage-heading, #ui-device-count, #view-switcher,
   #room-deck-handle, #room-deck, #hint),
