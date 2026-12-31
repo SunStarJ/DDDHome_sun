@@ -54,7 +54,30 @@ function paintSurface(ctx, span, segments, furniture) {
 }
 
 const base = new InteriorMaterial({ roughness: .54, metalness: .22 });
-export const matFloor = new InteriorMaterial({
+// Only the shadow-mapped sun gets a warm grazing-angle lift. The contact
+// texture darkens under furniture without changing the stored floor palette.
+const daylight = { value: 0 };
+class FloorMaterial extends InteriorMaterial {
+  onBeforeCompile(shader) {
+    super.onBeforeCompile(shader);
+    shader.uniforms.floorDaylight = daylight;
+    const direction = 'getDirectionalLightInfo( directionalLight, directLight );';
+    shader.fragmentShader = 'uniform float floorDaylight;\n' + shader.fragmentShader
+      .replace(direction, direction + `
+        #if UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS
+          directLight.color *= mix(vec3(1.0), vec3(1.85, 1.36, 1.0), floorDaylight);
+        #endif
+      `)
+      .replace('#include <map_fragment>', `
+        vec3 floorTint = diffuseColor.rgb;
+        #include <map_fragment>
+        #ifdef USE_MAP
+          diffuseColor.rgb *= mix(vec3(1.0), clamp(diffuseColor.rgb / max(floorTint, vec3(0.001)), 0.0, 1.0), 0.48 * floorDaylight);
+        #endif
+      `);
+  }
+}
+export const matFloor = new FloorMaterial({
   roughness: .32, metalness: .18,
   polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
 });
@@ -74,10 +97,19 @@ export function setFinishOpacity(material, opacity) {
   material.needsUpdate = true;
 }
 
+let paletteOpacity = 1;
+function surfaceOpacity() {
+  return paletteOpacity + Math.max(0, 0.82 - paletteOpacity) * daylight.value;
+}
+export function setFloorDaylight(amount) {
+  daylight.value = amount;
+  for (const material of surfaces) setFinishOpacity(material, surfaceOpacity());
+}
 export function setFloorFinish(color, opacity) {
+  paletteOpacity = opacity;
   for (const material of surfaces) {
     material.color.set(color);
-    setFinishOpacity(material, opacity);
+    setFinishOpacity(material, surfaceOpacity());
   }
   base.color.copy(matFloor.color).multiplyScalar(.25);
   setFinishOpacity(base, opacity);

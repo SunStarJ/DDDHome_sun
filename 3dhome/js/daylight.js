@@ -3,6 +3,7 @@
  */
 import * as THREE from "three";
 import { scene, amb, hemi, key, fill, rim, SCENE_BG, applySceneFog, requestRender } from "./scene.js";
+import { setFloorDaylight } from "./floor-finish.js";
 import { state } from "./state.js";
 
 export const DEFAULT_DAYLIGHT_TIME = 22;
@@ -60,13 +61,14 @@ export function applyDaylight(hour = currentTime) {
   // their own color temperatures, independent of the time of day.
   key.color.copy(lerpColor(0xf2f4f8, 0xe8c8a0, warmth * 0.35)).lerp(new THREE.Color(0xaeb7c7), night);
 
+  setFloorDaylight(sun ? THREE.MathUtils.smoothstep(sun.elevation, 0, 12) : 0);
   key.shadow.intensity = sun ? 0.16 + 0.77 * THREE.MathUtils.smoothstep(sun.elevation, 0, 16) : 1;
   if (sun) {
     const daylight = THREE.MathUtils.smoothstep(sun.elevation, -3, 7);
     const direct = THREE.MathUtils.smoothstep(sun.elevation, 0, 12);
     key.color.setHex(0xaeb7c7).lerp(new THREE.Color(0xffbc76), daylight)
       .lerp(new THREE.Color(0xfff8ed), THREE.MathUtils.smoothstep(sun.elevation, 5, 38));
-    key.intensity = (0.17 + direct * (0.48 + noon * 0.46)) * sceneCorrection;
+    key.intensity = (0.17 + direct * (1.85 + noon * 1.02)) * sceneCorrection;
   }
 
   amb.intensity = (0.09 + noon * 0.35) * sceneCorrection;
