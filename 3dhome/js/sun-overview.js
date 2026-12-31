@@ -242,12 +242,17 @@ export function mountOverview(root, place) {
     #rail.floating.split #dial {top:0;right:6px}
     #rail.floating.split #clock time {font-weight:600;line-height:1.06}
     #rail.floating.split #clock #sec {bottom:8px;right:10px}
-    #rail.floating.split aside,#rail.floating.split .panel:nth-child(2) {margin-top:auto}
+    #rail.floating.split aside,#rail.floating.split #summary .panel:last-child {margin-top:auto}
     #rail.floating.split aside main {margin:8px 0}
     #rail.floating.split aside article {padding:0;background:none}
     #rail.floating.split #summary .who {background:none;border:0;padding:4px 0}
     #rail.floating.split #summary.join .panel:last-child {border-top:1px solid var(--edge);padding-top:16px}
-    #rail.floating.split #summary:not(.join) .panel:last-child {margin-top:auto}
+    #rail.floating.split #summary.join .panel:nth-child(2) {border-top:1px solid var(--edge)}
+    #rail.floating.split #weatherStack > #energy {padding-top:0}
+    #rail.floating.split #energy .grid-power {margin-top:0}
+    #rail #energy:empty,#rail .body[hidden]+#energy {display:none}
+    #rail.split #energy .grid-power summary {font-size:12px}
+    #rail.split #energy .grid-power .daily {font-size:13px}
     #rail.floating.split #summary .row button {visibility:var(--sun-tools,visible)}
     #rail.floating.split #fold {visibility:var(--sun-device-cover,var(--sun-tools,visible))}
     #rail.floating.split #summary .row h3 {font-size:12px;color:#a4c4c5}
@@ -259,11 +264,14 @@ export function mountOverview(root, place) {
     #rail.floating.split .ring {background:radial-gradient(circle,#223239 58%,transparent 60%),conic-gradient(var(--color) var(--amount),#ffffff13 0)}
   `;
   const panels = [...summary.querySelectorAll('.body')];
+  const energy = document.createElement('div');
+  energy.id = 'energy';
+  panels[2].after(energy);
   function layout() {
     rail.classList.toggle('hideWeather', !!prefs.hideWeather);
     const toggle = $('#toggleWeather');
     if (toggle) {
-      toggle.textContent = prefs.hideWeather ? '时间与天气  ﹀' : '时间与天气  ︿';
+      toggle.textContent = prefs.hideWeather ? '时间与环境  ﹀' : '时间与环境  ︿';
       toggle.setAttribute('aria-expanded', String(!prefs.hideWeather));
     }
     summary.classList.toggle('join', prefs.join);
@@ -307,12 +315,13 @@ export function mountOverview(root, place) {
       applyFloatingStyle();
       if (wide.matches) {
         rail.prepend(toggle, left);
-        left.append(clock, $('aside'));
+        left.append(clock, $('aside'), energy);
         rail.insertBefore(tools, summary);
       } else {
         $('header').insertBefore(tools, $('#fold'));
         rail.prepend(clock, $('aside'));
         toggle.remove();
+        panels[2].after(energy);
         left.remove();
       }
       layout();
@@ -349,7 +358,7 @@ export function mountOverview(root, place) {
       #rail.split .tools button,#toggleWeather {border:none;font-size:13px;color:#bbe4dc;padding:0 12px;height:40px}
       #rail.split button:hover {background-color:#88dbbf20}
       #toggleWeather {left:var(--gap);right:auto;border:1px solid var(--edge)}
-      #rail.split.hideWeather :is(#clock,aside),#rail.split.compact #summary {display:none}
+      #rail.split.hideWeather #weatherStack,#rail.split.compact #summary {display:none}
       @media(max-width:1199px){
         #rail.split .ring{width:60px;height:60px}
         #rail.split .panel,#rail.split aside{padding-inline:10px}
@@ -362,13 +371,7 @@ export function mountOverview(root, place) {
 
   function update(i, html) {
     if (panels[i].cached !== html) {
-      const grid = panels[i].querySelector('.grid-power');
       panels[i].innerHTML = html;
-      const replacement = panels[i].querySelector('.grid-power');
-      if (grid && replacement) {
-        if (grid.innerHTML !== replacement.innerHTML) grid.innerHTML = replacement.innerHTML;
-        replacement.replaceWith(grid);
-      }
       panels[i].cached = html;
     }
   }
@@ -397,6 +400,8 @@ export function mountOverview(root, place) {
     $('#calendar').textContent = date.format(now).replace('周', '　周');
     if (!ha.ready || ha.status !== 'connected') {
 
+      energy.replaceChildren();
+      energy.cached = null;
       panels.forEach((_, i) => update(i, '<small>等待 HA 连接</small>'));
       return;
     }
@@ -467,6 +472,12 @@ export function mountOverview(root, place) {
        <div><span>本年累计</span><span>${a.current_year_usage ?? '—'}</span><span>${a.current_year_charge ?? '—'}</span></div>
        ${a.amount_due != null ? `<div><span>应交金额</span><span></span><span>${a.amount_due} 元</span></div>` : ''}</div>`
     ).join('') + '</details>' : '';
+    if (energy.cached !== gridPower) {
+      const expanded = energy.querySelector('details')?.open;
+      energy.innerHTML = gridPower;
+      if (expanded && energy.firstElementChild) energy.firstElementChild.open = true;
+      energy.cached = gridPower;
+    }
     const meters = [
       ['CPU', cpu, '#8ce3c3'],
       ['内存', host('memory_percent'), '#8fc2fb'],
@@ -481,7 +492,7 @@ export function mountOverview(root, place) {
             return `<div><div class="ring" style="--color:${c};--amount:${Number.isFinite(n) ? Math.min(100, Math.max(n, 0)) : 0}%"><small>${label}</small><b>${Number.isFinite(n) ? n.toFixed(1) + '%' : '—'}</b></div></div>`;
           })
           .join('') +
-        `</div><div class="net"><div>${icon('wifi')}<span><small>路由器接入</small>${valid(router) ? esc(router.state) + ' 台' : '—'}</span></div><div>${icon('rack')}<span><small>服务器运行</small>${duration}</span></div></div>` + gridPower,
+        `</div><div class="net"><div>${icon('wifi')}<span><small>路由器接入</small>${valid(router) ? esc(router.state) + ' 台' : '—'}</span></div><div>${icon('rack')}<span><small>服务器运行</small>${duration}</span></div></div>`,
     );
   }
   draw();
