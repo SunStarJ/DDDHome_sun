@@ -1,0 +1,8 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sun · 卡片管理</title>
+<link rel="stylesheet" href="./css/card-studio.css">
+<header><a href="./" title="返回户型" style="color:#8de6cd;text-decoration:none;font-size:22px">‹</a><strong><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="2" rx="2" width="8" height="20"/><rect x="14" y="2" rx="2" width="8" height="8"/><rect x="14" y="14" rx="2" width="8" height="8"/></svg>卡片管理</strong><small>实时数据 · 只读预览</small>
+<select id="profile" aria-label="目标布局"><option value="desktop">桌面</option><option value="dash">dash 大屏</option></select>
+<div class="spacer"></div><span id="status">正在加载户型</span><button id="undo" title="撤销上一步" disabled>↶ 撤销</button><button id="preview">预览</button><button class="primary" id="save" disabled>保存布局</button></header>
+<main><section id="stage"><div id="screen"><iframe src="./?cardStudio=1&amp;mode=family" title="Sun 三维户型"></iframe></div><footer><span id="hint">拖动卡片可自由定位，点击卡片可调整样式</span><select id="size" aria-label="预览分辨率"><option>1366 × 768</option><option>1920 × 1080</option><option>1280 × 720</option></select></footer></section>
+<aside><nav><button id="all" class="active">卡片列表</button><button id="edit">卡片设置</button></nav><article></article><div class="actions"><button id="reset">恢复默认模板</button><button id="add" class="primary">＋ 添加传感器</button></div></aside></main>
+<script type="module" src="./js/card-studio.js"></script></html>

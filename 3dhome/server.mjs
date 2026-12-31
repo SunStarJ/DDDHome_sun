@@ -1,4 +1,5 @@
 /** Node.js HTTP/static/SQLite server. Importing this module does not open user data. */
+import { cardProfiles } from './server/card-profiles.mjs';
 import { createServer } from 'node:http';
 import { createReadStream, realpathSync } from 'node:fs';
 import { realpath, stat, readFile } from 'node:fs/promises';
@@ -112,7 +113,7 @@ export function staticAsset(rawPath) {
   try { decoded = decodeURIComponent(rawPath); } catch { throw new HttpError(400, 'Invalid path'); }
   if (/[\\:\x00-\x1f\x7f]/.test(decoded) || decoded.replace(/^\/+/, '').split('/').some(part => part.startsWith('.'))) throw new HttpError(403, 'Forbidden');
   const asset = decoded.replace(/^\/+/, '') || 'index.html';
-  const allowed = asset === 'index.html'
+  const allowed = asset === 'index.html' || asset === 'cards.html'
     || /^(js|css)\/.+\.(js|css)$/.test(asset)
     || /^node_modules\/three\/(build|examples\/jsm)\/.+\.js$/.test(asset)
     || ['node_modules/pdfjs-dist/build/pdf.mjs', 'node_modules/pdfjs-dist/build/pdf.worker.mjs'].includes(asset)
@@ -151,6 +152,7 @@ export function createHomeServer(options = {}) {
   }
   if (!config.addonIngress && !config.password && !['127.0.0.1', 'localhost', '::1'].includes(config.host)) throw new Error('Set APP_PASSWORD for network access, or use HOST=127.0.0.1');
   const store = new LayoutStore(options.dbPath || path.join(options.dataDir || path.join(ROOT, 'data'), 'home.sqlite'));
+  const profiles = cardProfiles(path.dirname(store.dbPath));
   let ai;
   try { ai = new AIService({ db: store.db, loadLayout: () => store.loadLayout(), saveLayout: (data, expected) => store.saveLayoutInTransaction(data, expected),
     transaction: callback => store.transaction(callback), requestTimeoutMs: options.requestTimeoutMs }); }
@@ -161,6 +163,14 @@ export function createHomeServer(options = {}) {
     const method = req.method, pathname = (req.url || '').split('?')[0];
     try {
       const family = authorizeRequest(req, config);
+      if (family && pathname === '/cards.html') throw new HttpError(403, 'Control-only account');
+      if (pathname === '/api/card-profiles') {
+        if (family && (!config.addonIngress || method !== 'GET')) throw new HttpError(403, 'Control-only account');
+        if (!['GET','PUT'].includes(method)) throw new HttpError(405, 'Method not allowed');
+        const user = config.addonIngress ? req.headers['x-remote-user-id'] || 'admin' : 'local';
+        const [status, data] = profiles(user, family, method === 'PUT' ? await readJson(req) : undefined, expectedRevision(req));
+        return sendJson(req,res,status,data);
+      }
       if (family && pathname.startsWith('/api/')) {
         if (!['GET','HEAD'].includes(method)) throw new HttpError(403, 'Control-only account');
         if (pathname === '/api/layout') return sendJson(req, res, 200, { ...store.loadLayout(), controlOnly: true, wallDisplay: config.addonIngress });

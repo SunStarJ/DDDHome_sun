@@ -1,3 +1,4 @@
+import { mountCards, cardChoices, studio } from './sun-cards.js'
 import { mountFestival } from './sun-festival.js';
 import { monitor, timings } from './sun-performance.js';
 import { state } from './state.js';
@@ -163,6 +164,7 @@ export function mountOverview(root, place) {
   try {
     Object.assign(prefs, JSON.parse(localStorage.getItem(key) || '{}'));
   } catch {}
+  if(studio) prefs={join:true,compact:false,closed:{}}
   const titles = ['家庭成员', '设备状态', '家庭基础设施'];
 
   const clock = document.createElement('div');
@@ -270,7 +272,7 @@ export function mountOverview(root, place) {
   `;
   const perf = document.createElement('section');
   perf.id = 'wall-perf';
-  if (state.wallDisplay) {
+  {
     css.textContent += `
       #rail #wall-perf{padding:8px 14px;font-variant-numeric:tabular-nums}
       #rail #wall-perf .perf-title{display:flex;gap:6px;align-items:center;color:#a8ddd3;font-size:12px}
@@ -290,7 +292,7 @@ export function mountOverview(root, place) {
     $('aside').after(perf);
   }
   function updateMonitor() {
-    if (!state.wallDisplay) return;
+    if (!perf.isConnected || !perf.offsetHeight) return;
     const fps = monitor.reading(performance.now());
     const { cpu, gpu, supported } = timings.read();
     const [main, graphics, rate] = perf.querySelectorAll('b');
@@ -326,17 +328,19 @@ export function mountOverview(root, place) {
     });
     place();
   }
-  tools.onclick = summary.onclick = (e) => {
+  tools.onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'merge') prefs.join = !prefs.join;
     else if (b.id === 'min') prefs.compact = !prefs.compact;
-    else prefs.closed[b.dataset.index] = !prefs.closed[b.dataset.index];
+    else if (b.dataset.index !== undefined) prefs.closed[b.dataset.index] = !prefs.closed[b.dataset.index];
+    else return;
     try {
       localStorage.setItem(key, JSON.stringify(prefs));
     } catch {}
     layout();
   };
+  panels.forEach(p => { p.parentElement.onclick = tools.onclick; });
   if (!phone) {
     const wide = matchMedia('(min-width: 1000px) and (min-height: 601px)');
     const left = document.createElement('div');
@@ -356,7 +360,7 @@ export function mountOverview(root, place) {
       if (wide.matches) {
         rail.prepend(toggle, left);
         left.append(clock, $('aside'));
-        if (state.wallDisplay) left.append(perf);
+        if (state.wallDisplay || studio) left.append(perf);
         rail.insertBefore(tools, summary);
       } else {
         $('header').insertBefore(tools, $('#fold'));
@@ -410,6 +414,9 @@ export function mountOverview(root, place) {
     arrange();
   }
 
+  if(!phone){
+    mountCards(root,ha,state,perf).catch(()=>console.warn('卡片管理未加载，保留原始布局'))
+  }
   function update(i, html) {
     if (panels[i].cached !== html) {
       panels[i].innerHTML = html;
@@ -453,7 +460,7 @@ export function mountOverview(root, place) {
     }
     const all = [...ha.states.values()].filter((s) => s?.entity_id),
       find = (re) => all.find((s) => re.test(s.entity_id));
-    const people = all.filter((s) => s.entity_id.startsWith('person.') && s.attributes?.source);
+    const people = all.filter((s) => s.entity_id.startsWith('person.') && (cardChoices.people ? s.entity_id === cardChoices.people : s.attributes?.source));
     update(
       0,
       people.length
@@ -475,7 +482,7 @@ export function mountOverview(root, place) {
     const active = find(/^binary_sensor\..*mac_mini_active$/);
     const base = active?.entity_id.slice(14, -7);
     const mac = (k) => base && ha.getState('sensor.' + base + '_' + k);
-    const watts = all.find(
+    const watts = cardChoices.mac ? ha.getState(cardChoices.mac) : all.find(
       (s) =>
         s.entity_id.startsWith('sensor.') &&
         /^mac\s/i.test(s.attributes?.friendly_name || '') &&
@@ -527,7 +534,7 @@ export function mountOverview(root, place) {
       energy.cached = gridPower;
     }
     const meters = [
-      ['CPU', cpu, '#8ce3c3'],
+      ['CPU', cardChoices.server ? ha.getState(cardChoices.server) : cpu, '#8ce3c3'],
       ['内存', host('memory_percent'), '#8fc2fb'],
       ['磁盘', host('disk_usage_percent'), '#fac085'],
     ];

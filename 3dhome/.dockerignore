@@ -24,3 +24,4 @@ js/**
 **/ha-settings.*
 **/secrets.*
 **/credentials.*
+!cards.html

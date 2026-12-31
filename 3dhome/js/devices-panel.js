@@ -37,7 +37,7 @@ import { WALL_H } from './constants.js';
 import { coverOptions, renderDeviceCard } from './device-cards.js';
 import { assignDeviceArea, deviceAreaName, deviceArea, followsPosition, hasBoundary } from './areas.js';
 
-export const ha = new HomeAssistantClient({ canCallService: () => !state.editMode });
+export const ha = new HomeAssistantClient({ canCallService: () => !state.editMode && !new URLSearchParams(location.search).has("cardStudio") });
 export const settings = { haUrl: '', autoConnect: false, managed: false };
 let haToken = '';
 let haSettingsDraft = false;

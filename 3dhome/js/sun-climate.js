@@ -1,6 +1,7 @@
 import { setSky } from './daylight.js';
 import { mountPrecipitation } from './sun-precipitation.js';
 import { mountAlerts } from './sun-alerts.js';
+import { cardChoices } from './sun-cards.js';
 import { mountOverview } from './sun-overview.js';
 import { state } from './state.js';
 import { ha } from './devices-panel.js';
@@ -220,10 +221,13 @@ aside.fold{padding:6px 10px;width:auto}.fold :is(main,footer,article,#drag){disp
       return s && !['unknown','unavailable'].includes(s.state) && age >= -300000 && age <= minutes*60000 ? s : null;
     };
     syncDeck(outside, indoor);
+    const preferred=cardChoices.weather
     const sources = [
+      ...(preferred && !['weather.shi_jia_zhuang_shi_qu_tian_qi','weather.forecast_wo_de_jia'].includes(preferred) ? [[ha.getState(preferred)?.attributes?.friendly_name||'自选天气',fresh(preferred)]] : []),
       ['Open-Meteo',fresh('weather.shi_jia_zhuang_shi_qu_tian_qi')],
       ['Met.no',fresh('weather.forecast_wo_de_jia')],
     ].filter(([,s])=>s && Number.isFinite(s.attributes.temperature) && s.attributes.temperature_unit === '°C');
+    if(preferred) sources.sort((a,b)=>Number(b[1].entity_id===preferred)-Number(a[1].entity_id===preferred))
     const [provider,current] = sources[0] || [];
     const field = (k,unit) => sources.find(([,s])=>Number.isFinite(s.attributes[k]) &&
       (!unit || s.attributes[k+'_unit']===unit))?.[1]?.attributes[k];

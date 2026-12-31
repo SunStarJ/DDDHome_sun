@@ -13,7 +13,7 @@ COPY --from=dependencies /build/node_modules/three /app/node_modules/three
 COPY --from=dependencies /build/node_modules/ws /app/node_modules/ws
 COPY --from=dependencies /build/node_modules/pdfjs-dist /app/node_modules/pdfjs-dist
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
-COPY package.json server.mjs index.html ./
+COPY package.json server.mjs index.html cards.html ./
 COPY server/ ./server/
 COPY css/ ./css/
 COPY js/ ./js/
