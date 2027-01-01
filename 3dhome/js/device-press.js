@@ -19,7 +19,9 @@ export function bindDevicePress(root, { getButton, onTap, onHold }) {
     const { pointerId, clientX, clientY } = event;
     const controller = new AbortController();
     const options = { capture: true, signal: controller.signal };
-    button.classList.add('pressing');
+    if (event.pointerType !== 'touch' || button.dataset?.deviceType !== 'light') {
+      button.classList.add('pressing');
+    }
     press = { button, timer: setTimeout(() => {
       cancelPress();
       if (button.isConnected && !button.disabled && !button.closest('[inert]') && button.checkVisibility?.() !== false) onHold(button);

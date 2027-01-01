@@ -65,7 +65,10 @@ export function initTouchControls() {
     const bounds = control.getBoundingClientRect();
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) return;
     event.preventDefault();
-    control.focus({ preventScroll: true });
+    // A synthetic focus can leave a keyboard outline on a tapped bulb.
+    if (!control.closest('body:not(.edit-mode) #labels .device-label[data-device-type="light"]')) {
+      control.focus({ preventScroll: true });
+    }
     // Blur can commit an input and replace the surrounding form. Resolve the
     // same ID again so the release never invokes a detached closure.
     control = resolveControl(current);

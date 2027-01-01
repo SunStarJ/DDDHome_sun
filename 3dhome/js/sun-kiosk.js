@@ -1,3 +1,5 @@
+import { Raycaster } from 'three';
+import { home, camera, canvas } from './scene.js';
 import { toast } from './utils.js';
 
 export function setupKiosk(wallDisplay = false) {
@@ -16,11 +18,45 @@ export function setupKiosk(wallDisplay = false) {
       document.body.classList.add('sun-idle');
     }, 4000);
   }
-  // Capture taps even when the scene consumes the pointer event.
-  window.addEventListener('pointerdown', reveal, true);
+  const picker = new Raycaster();
+  function hitsModel(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    picker.setFromCamera({
+      x: 2 * (x - rect.left) / rect.width - 1,
+      y: 1 - 2 * (y - rect.top) / rect.height,
+    }, camera);
+    const hits = [];
+    home.traverseVisible(object => {
+      if (!hits.length && object.isMesh && object.material.visible !== false && object.material.opacity !== 0) {
+        picker.intersectObject(object, false, hits);
+      }
+    });
+    return hits.length > 0;
+  }
+
+  let tap;
+  const cancel = () => { tap = null; };
+  const moved = e => Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8;
+  window.addEventListener('pointerdown', e => {
+    cancel();
+    if (!document.body.classList.contains('sun-kiosk') || e.target !== canvas ||
+        !e.isPrimary || e.button !== 0) return;
+    tap = { id: e.pointerId, x: e.clientX, y: e.clientY, start: e.timeStamp };
+  }, true);
+  window.addEventListener('pointermove', e => {
+    if (tap?.id === e.pointerId && moved(e)) cancel();
+  }, true);
+  window.addEventListener('pointercancel', cancel, true);
+  window.addEventListener('blur', cancel);
+  window.addEventListener('pointerup', e => {
+    if (tap?.id !== e.pointerId) return;
+    const shortTap = !moved(e) && e.timeStamp - tap.start < 500;
+    cancel();
+    if (shortTap && e.target === canvas && !hitsModel(e.clientX, e.clientY)) reveal();
+  }, true);
   window.addEventListener('keydown', reveal, true);
   dock.addEventListener('focusin', reveal);
-  dock.addEventListener('pointerup', reveal);
+  dock.addEventListener('click', reveal);
 
   function sync() {
     const active = localOnly || document.fullscreenElement === page;

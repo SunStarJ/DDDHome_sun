@@ -37,7 +37,8 @@ check(!/id="(?:weather-temp|weather-info|clock|room-deck-toggle)"/.test(html) &&
   "preview omits the top navigation and duplicate room deck button");
 const bottomMenu = html.match(/id="mode-tabs"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
 check(bottomMenu.includes('id="scene-deck-toggle"') && bottomMenu.includes('id="btn-edit-toggle"')
-  && bottomMenu.match(/<button\b/g)?.length === 6, 'bottom menu includes four device categories, scenes and edit');
+  && bottomMenu.includes('id="lights-off"') && bottomMenu.includes('id="sun-kiosk"')
+  && bottomMenu.match(/<button\b/g)?.length === 8, 'bottom menu includes four device categories, scenes, lights off, kiosk and edit');
 const stageActions = html.match(/id="ui-stage-actions"[^>]*>([\s\S]*?)id="view-switcher"/)?.[1] ?? '';
 check(/id="scene-tag-controls"[\s\S]*id="scene-tags-toggle"[\s\S]*id="label-style-toggle"[\s\S]*id="label-style-menu"/.test(stageActions),
   'preview keeps tag visibility and style controls together to the left of the view switcher');

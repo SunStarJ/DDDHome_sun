@@ -44,6 +44,36 @@ test('one device command per label press; holds open a card without toggling', a
     window.deviceOn = id => state.devices.find(d => d.id === id).on;
   });
 
+  await page.evaluate(async () => {
+    const { canvas } = await import('/js/scene.js');
+    document.body.classList.add('sun-kiosk', 'sun-idle');
+    const rect = canvas.getBoundingClientRect();
+    // Only exercise the window capture handler. OrbitControls requires a real pointer ID.
+    const send = (type, x, y) => {
+      document.addEventListener(type, event => event.stopPropagation(), { capture: true, once: true });
+      canvas.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, pointerId: 91, pointerType: 'touch', isPrimary: true,
+        clientX: rect.left + x, clientY: rect.top + y,
+      }));
+    };
+    const idle = () => document.body.classList.contains('sun-idle');
+    send('pointerdown', rect.width / 2, rect.height / 2);
+    send('pointerup', rect.width / 2, rect.height / 2);
+    if (!idle()) throw Error('model tap revealed bars');
+    send('pointerdown', 10, 10);
+    send('pointermove', 50, 10);
+    send('pointerup', 10, 10);
+    if (!idle()) throw Error('drag revealed bars');
+    send('pointerdown', 10, 10);
+    await new Promise(resolve => setTimeout(resolve, 550));
+    send('pointerup', 10, 10);
+    if (!idle()) throw Error('hold revealed bars');
+    send('pointerdown', 10, 10);
+    send('pointerup', 10, 10);
+    if (idle()) throw Error('empty tap did not reveal bars');
+    document.body.classList.remove('sun-kiosk', 'sun-idle');
+  });
+
   // Include commands deferred to the next task, not just the first success.
   const commands = () => page.evaluate(async () => {
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -52,7 +82,10 @@ test('one device command per label press; holds open a card without toggling', a
   const label = id => page.locator('.device-label[data-id="' + id + '"]');
   const light = label('light');
   const dialog = page.locator('#device-card-dialog');
+  await page.evaluate(() => document.body.classList.add('sun-kiosk', 'sun-idle'));
   await light.tap();
+  assert.equal(await light.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+  assert.ok(await page.evaluate(() => document.body.classList.contains('sun-idle')));
   assert.match(await light.getAttribute('aria-label'), /点击切换开关，长按打开详情/);
   assert.deepEqual(await commands(), ['light.turn_on']);
   assert.equal(await page.evaluate(() => window.deviceOn('light')), true);
@@ -70,6 +103,8 @@ test('one device command per label press; holds open a card without toggling', a
   const point = { x, y, id: 1 };
   await touch('touchStart', point);
   await dialog.waitFor({ state: 'visible' });
+  assert.ok(await light.evaluate(el => el.classList.contains('selected')));
+  assert.ok(await page.evaluate(() => document.body.classList.contains('sun-idle')));
   await touch('touchEnd');
   assert.deepEqual(await commands(), [], 'releasing on top of the card does not activate anything');
   assert.equal(await dialog.locator('#control-panel').getAttribute('data-card-id'), 'light');
