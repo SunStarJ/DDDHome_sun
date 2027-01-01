@@ -3,8 +3,9 @@ import { mountFestival } from './sun-festival.js';
 import { monitor, timings } from './sun-performance.js';
 import { state } from './state.js';
 import { canvas, renderer } from './scene.js';
-import { activityPanel, macCountdown, nextSolar } from './sun-activity.js';
+import { activityPanel, macCountdown, macOutlet, canPowerMac, powerMac, nextSolar } from './sun-activity.js';
 import { gridRows } from './sun-alerts.js';
+import { toast } from './utils.js';
 import { ha } from './devices-panel.js';
 
 const paths = {
@@ -16,6 +17,7 @@ const paths = {
   person: 'M12 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8M4 21a8 7 0 0 1 16 0',
   sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M12 7a5 5 0 1 1 0 10 5 5 0 1 1 0-10',
   moon: 'M19 16A10 10 0 0 1 8 4a9 9 0 1 0 11 12Z',
+  powerOn: 'M12 2v10 M6.5 5.5a9 9 0 1 0 11 0',
   bolt: 'M14 2 4 14h7l-1 8 10-13h-7Z',
 };
 const icon = (k) =>
@@ -112,6 +114,9 @@ export function mountOverview(root, place) {
  #rail .avatar .icon{width:24px;height:24px}#rail .who small{margin-top:2px}#rail .who b{font-size:14px}
  #rail .mac{display:grid;grid-template-columns:51px 1fr auto;gap:10px;align-items:center}
  #rail .computer{width:51px;height:42px}#rail .mac b{font:600 15px system-ui}#rail .mac small{display:block;margin-top:2px}
+ #rail .mac-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ #summary .mac button.mac-on{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:50%;background:#83efbf1c;color:#94f3c3;border:1px solid #94f3c365}
+ #summary .mac button.mac-on:disabled{opacity:.5;cursor:wait}
  #rail .power{font:600 17px system-ui;color:#f2cb92;white-space:nowrap}
  #rail .sub{padding-left:2px;display:flex;align-items:center;gap:5px;font-size:11px}
  #rail .metrics{text-align:center;gap:7px;margin-bottom:6px}
@@ -423,6 +428,23 @@ export function mountOverview(root, place) {
       panels[i].cached = html;
     }
   }
+  let poweringMac = false;
+  panels[1].addEventListener('click', async (event) => {
+    const button = event.target.closest('button.mac-on');
+    if (!button || poweringMac) return;
+    event.stopPropagation();
+    poweringMac = true;
+    button.disabled = true;
+    try {
+      await powerMac(ha, ha.getState(button.dataset.meter));
+    } catch {
+      toast('Mac 插座通电失败，请检查连接', 'warn');
+    } finally {
+      poweringMac = false;
+      button.disabled = false;
+      draw();
+    }
+  });
   function draw() {
     updateMonitor();
     const now = Date.now();
@@ -488,11 +510,10 @@ export function mountOverview(root, place) {
         /^mac\s/i.test(s.attributes?.friendly_name || '') &&
         s.attributes?.unit_of_measurement === 'W',
     );
-    const relay =
-      watts &&
-      ha.getState(
-        watts.entity_id.replace('sensor.', 'switch.').replace(/electric_power_p_\d+_\d+$/, 'on_p_2_1'),
-      );
+    const relay = macOutlet(ha, watts);
+    const startButton = canPowerMac(ha, relay)
+      ? `<button type="button" class="mac-on" data-meter="${esc(watts.entity_id)}" title="开启 Mac 插座" aria-label="开启 Mac 插座" ${poweringMac ? 'disabled' : ''}>${icon('powerOn')}</button>`
+      : '';
     const tracker = base && ha.getState('device_tracker.' + base);
     const heartbeat = mac('last_update_trigger');
     const countdown = macCountdown(ha.states,watts,relay,now);
@@ -506,7 +527,7 @@ export function mountOverview(root, place) {
     update(
       1,
       active || watts
-        ? `<div class="mac">${computer}<div><b>Mac mini</b><small class="${status === '使用中' || status === '网络在线' ? 'ok' : ''}">${status}</small></div><span class="power" title="Mac 计量插座功率，不代表电脑在线">${icon('bolt')} ${power}</span></div>${extras ? '<div class="sub">'+icon('wifi')+extras+'</div>' : ''}`
+        ? `<div class="mac">${computer}<div><div class="mac-name"><b>Mac mini</b>${startButton}</div><small class="${status === '使用中' || status === '网络在线' ? 'ok' : ''}">${status}</small></div><span class="power" title="Mac 计量插座功率，不代表电脑在线">${icon('bolt')} ${power}</span></div>${extras ? '<div class="sub">'+icon('wifi')+extras+'</div>' : ''}`
         : '<small>未找到 Mac mini</small>',
     );
     const cpu = find(/_monitor_cpu_percent$/),

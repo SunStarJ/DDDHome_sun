@@ -2,6 +2,24 @@ const stamp = s => Date.parse(s?.last_changed);
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const duration = n => Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 
+// Only the main relay paired with the Mac meter can be powered on.
+export function macOutlet(ha, watts) {
+  const meter = /^sensor\.([a-z0-9_]+)_electric_power_p_\d+_\d+$/.exec(watts?.entity_id);
+  if (!meter || watts.attributes?.unit_of_measurement !== 'W') return;
+  return ha.getState('switch.' + meter[1] + '_on_p_2_1');
+}
+
+export function canPowerMac(ha, relay) {
+  return ha.ready && ha.status === 'connected' && relay?.state === 'off' &&
+    /^mac(?:\s|$)/i.test(relay.attributes?.friendly_name || '');
+}
+
+export async function powerMac(ha, watts) {
+  const relay = macOutlet(ha, watts);
+  if (!canPowerMac(ha, relay)) return;
+  await ha.callService('switch', 'turn_on', {}, { entity_id: relay.entity_id });
+}
+
 export function macCountdown(states, watts, relay, now) {
   const rule = [...states.values()].find(s=>s.entity_id.startsWith('automation.') &&
     (s.attributes.id==='mac_outlet_zero_watts_10min' || s.attributes.friendly_name==='Mac 插座 · 连续 10 分钟零功率自动断电'));

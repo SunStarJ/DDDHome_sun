@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activities, macCountdown, nextSolar } from '../js/sun-activity.js';
+import { activities, macCountdown, macOutlet, canPowerMac, powerMac, nextSolar } from '../js/sun-activity.js';
 import { applyHaStateToDevice } from '../js/ha-client.js';
 const now = Date.now();
 const item=(entity_id,state,attributes={},age=0)=>({entity_id,state,attributes,last_changed:new Date(now-age).toISOString()});
@@ -33,4 +33,33 @@ test('retain room names for both lights and relay lamps',()=>{
     assert.equal(d.name,'厨房灯');
     assert.equal(d.on,true);
   }
+});
+
+test('Mac outlet uses only the paired main relay and only requests turn_on when off', async () => {
+  const watts = item('sensor.plug_electric_power_p_5_6', '0', {unit_of_measurement:'W'});
+  const relay = item('switch.plug_on_p_2_1', 'off', {friendly_name:'mac  开关 开关'});
+  const calls = [];
+  const ha = {
+    ready:true, status:'connected',
+    getState:id => id === relay.entity_id ? relay : null,
+    callService:async (...args) => calls.push(args),
+  };
+  assert.equal(macOutlet(ha, watts), relay);
+  assert.equal(canPowerMac(ha, relay), true);
+  await powerMac(ha, watts);
+  for (const state of ['on','unknown','unavailable']) {
+    relay.state = state;
+    assert.equal(canPowerMac(ha, relay), false);
+    await powerMac(ha, watts);
+  }
+  relay.state = 'off';
+  ha.status = 'disconnected';
+  assert.equal(canPowerMac(ha, relay), false);
+  await powerMac(ha, watts);
+  ha.status = 'connected';
+  await powerMac(ha, null);
+  await powerMac(ha, {...watts,entity_id:'sensor.plug_surge_power_p_5_7'});
+  relay.attributes.friendly_name = '其他插座';
+  await powerMac(ha, watts);
+  assert.deepEqual(calls, [['switch','turn_on',{}, {entity_id:relay.entity_id}]]);
 });

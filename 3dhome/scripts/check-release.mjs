@@ -12,7 +12,7 @@ const git = (args, input) => execFileSync('git', args, {
 });
 const rootFiles = new Set(['.gitattributes', '.gitignore', '.githooks/pre-commit',
   'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'repository.yaml']);
-const readmeFiles = new Set(['3dhome/docs/ai-install.md', 'assets/readme/dddhome.svg',
+const readmeFiles = new Set(['docs/fold3-display-control.md', '3dhome/docs/ai-install.md', 'assets/readme/dddhome.svg',
   'assets/readme/draw-design-drive.svg', 'assets/readme/platforms.svg']);
 // Only reviewed captures of the fictional demo may bypass text checks. Recheck
 // each replacement for private layouts, device names and metadata before repinning.
@@ -25,7 +25,7 @@ const demoImages = new Map([
 ]);
 const appFiles = new Set(['LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.zh-CN.md',
   'README.addon.md', 'DOCS.md', 'CHANGELOG.md', '.dockerignore', '.env.example', 'Dockerfile', 'compose.yaml',
-  'config.yaml', 'index.html', 'package.json', 'package-lock.json', 'server.mjs']);
+  'config.yaml', 'index.html', 'cards.html', 'package.json', 'package-lock.json', 'server.mjs']);
 const modulePath = /^(?:js\/[a-z0-9-]+\.js|css\/[a-z0-9-]+\.css|(?:server|scripts)\/[a-z0-9-]+\.mjs)$/;
 const documents = new Set(['ai-modeling', 'architecture', 'editor-workbench-manual', 'home-tools',
   'layout-recovery', 'open-source-release', 'plan-4f', 'spatial-view', 'testing'].map(name => 'docs/' + name + '.md'));
@@ -111,13 +111,17 @@ for (const file of ['server.mjs', 'server/database.mjs', 'server/ai-service.mjs'
   assert.ok(app(file), `missing AI asset: ${file}`);
 }
 assert.match(config, /^ingress_port: 28256$/m);
-assert.match(config, /^panel_admin: true$/m);
+// Sun allows the configured display account through Ingress. Keep the identity gate mandatory.
+assert.match(config, /^panel_admin: false$/m);
+assert.match(config, /^  display_user_id: str\?$/m);
+assert.ok(app('server.mjs').includes('Ingress identity required') &&
+  app('server.mjs').includes('No display access'), 'Ingress must restrict display access');
 assert.match(config, /^homeassistant_api: true$/m);
 assert.match(config, /^auth_api: true$/m);
 assert.ok(app('server/ha-bridge.mjs'));
 assert.ok(!/^(?:ports|host_network|image):/m.test(config), 'build locally and expose only through Ingress');
 const repository = read('repository.yaml');
-assert.match(repository, /^url: https:\/\/github\.com\/yuanxin32323\/DDDHome$/m);
+assert.match(repository, /^url: https:\/\/github\.com\/SunStarJ\/DDDHome_sun$/m);
 assert.ok(repository.includes(config.match(/^url: .+$/m)[0]), 'add-on and repository URLs agree');
 const compose = app('compose.yaml');
 assert.ok(compose.includes('127.0.0.1:28256:28256') && compose.includes('3dhome-data:/data'));
@@ -135,13 +139,15 @@ assert.equal(pkg.dependencies.ws, lock.packages['node_modules/ws'].version);
 assert.ok(docker.includes('/build/node_modules/ws /app/node_modules/ws'), 'container includes the HA WebSocket bridge dependency');
 assert.ok(docker.includes('HOST=0.0.0.0 PORT=28256 DATA_DIR=/data') && docker.includes('EXPOSE 28256'));
 const dockerIgnore = (app('.dockerignore')).split(/\r?\n/);
+assert.ok(dockerIgnore.includes('!cards.html'));
+for (const [, target] of app('cards.html').matchAll(/(?:src|href)="(?:\.\/)?((?:js|css)\/[^"?#]+)"/g)) app(target);
 for (const file of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
   assert.ok(read(file) === app(file), `Missing or inconsistent license file: ${file}`);
   assert.ok(dockerIgnore.includes(`!${file}`), `Docker build context must include ${file}`);
 }
 assert.ok(docker.includes('COPY LICENSE THIRD_PARTY_NOTICES.md ./'), 'container includes license and third-party notices');
 assert.ok(docker.includes('/build/node_modules/pdfjs-dist /app/node_modules/pdfjs-dist'), 'container includes PDF.js worker, fonts, cmaps and wasm');
-assert.ok(docker.includes('COPY package.json server.mjs index.html ./') && docker.includes('COPY server/ ./server/')
+assert.ok(docker.includes('COPY package.json server.mjs index.html cards.html ./') && docker.includes('COPY server/ ./server/')
   && docker.includes('CMD ["node", "server.mjs"]'), 'container includes and starts the Node backend');
 assert.ok(!/python/i.test(docker) && Object.values(pkg.scripts).every(command => !/\bpython\b/.test(command)), 'release runtime and commands use Node only');
 console.log(`Public tree OK: ${entries.size} files (${head ? 'HEAD' : 'staged'}). Review the diff before sharing.`);

@@ -18,6 +18,8 @@ async function fixture(t) {
   });
   const calls = [];
   const entities = [
+    { entity_id: 'sensor.mac_electric_power_p_5_6', state: '0', attributes: { friendly_name: 'Mac 功率', unit_of_measurement: 'W' } },
+    { entity_id: 'switch.mac_on_p_2_1', state: 'off', attributes: { friendly_name: 'mac 开关' } },
     ...['a', 'b', 'c'].map(key => ({ entity_id: 'light.' + key, state: 'off', attributes: { supported_color_modes: ['onoff'] } })),
     { entity_id: 'sensor.t', state: '23', attributes: { device_class: 'temperature', unit_of_measurement: '°C' } },
     { entity_id: 'sensor.rh', state: '48', attributes: { device_class: 'humidity', unit_of_measurement: '%' } },
@@ -152,7 +154,7 @@ test('add-on connects through prefixed Ingress, updates room metrics and isolate
   for (const event of ['request', 'upgrade']) app.server.prependListener(event, req => {
     if (req.url.startsWith(prefix)) req.url = '/' + req.url.slice(prefix.length);
   });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(12000);
@@ -163,23 +165,43 @@ test('add-on connects through prefixed Ingress, updates room metrics and isolate
     for (const event of ['framesent', 'framereceived']) ws.on(event, frame => frames.push(String(frame.payload)));
   });
   await page.goto(app.base + prefix);
-  const connected = () => page.locator('#ui-stage-eyebrow').filter({ hasText: 'HA 在线' }).waitFor();
+  // Sun does not mount the upstream room deck. Exercise its data and power dialog
+  // with the actual floor and HA session, independent of the preview layout.
+  const connected = () => page.locator('#ui-stage-eyebrow').filter({ hasText: 'HA 在线' }).waitFor({state:'attached'});
   await connected();
-  const room = id => page.locator('#room-deck section:has([data-device="' + id + '"]) h2');
-  await room('a').locator('small').filter({ hasText: '23℃ · 48%' }).waitFor();
-  assert.equal(await room('b').locator('small').textContent(), '1 台');
+  const readings = temp => page.waitForFunction(async temp => {
+    const {state} = await import('./js/state.js');
+    const {ha} = await import('./js/devices-panel.js');
+    const {zoneReadings} = await import('./js/zone-environment.js');
+    const zone = state.zones.find(z => z.id === 'left');
+    return zone && zoneReadings(zone, ha).map(r => r.text).join(' · ') === temp + '℃ · 48%';
+  }, temp);
+  await readings(23);
   app.update('sensor.t', '25');
-  await room('a').locator('small').filter({ hasText: '25℃ · 48%' }).waitFor();
-  await room('a').press('Enter');
+  await readings(25);
+  await page.waitForFunction(async () => (await import('./js/floors.js')).isFloorSceneReady());
+  const right = await page.evaluate(async () => {
+    const {state} = await import('./js/state.js');
+    const {currentDeviceRecords} = await import('./js/device-runtime.js');
+    const {initRoomPower} = await import('./js/room-power.js');
+    const {devicePowerTask} = await import('./js/devices-panel.js');
+    const deck = document.createElement('div');
+    Object.assign(deck.dataset, {floor:state.activeFloorId, mode:state.currentMode});
+    const power = initRoomPower(deck, devicePowerTask);
+    document.querySelectorAll('dialog#room-power')[1].id = 'fixture-room-power';
+    power.open('left', '客厅');
+    return currentDeviceRecords().filter(d => d.areaId === 'right').map(d => d.entityId);
+  });
+  assert.deepEqual(right, ['light.b']);
   for (const [label, result] of [['全开','开启'], ['全关','关闭']]) {
     await page.getByRole('button', { name: label, exact: true }).click();
-    await page.locator('#room-power p').filter({ hasText: result + ' 1 台 · 跳过 1' }).waitFor();
+    await page.locator('#fixture-room-power p').filter({ hasText: result + ' 1 台 · 跳过 1' }).waitFor();
   }
   await page.keyboard.press('Escape');
   assert.deepEqual(app.calls.filter(m => m.type === 'call_service').map(m => [m.target.entity_id, m.service]),
     [['light.a', 'turn_on'], ['light.a', 'turn_off']]);
   for (const socket of app.core.clients) socket.terminate();
-  await page.locator('#ui-stage-eyebrow').filter({ hasText: 'HA 离线' }).waitFor();
+  await page.locator('#ui-stage-eyebrow').filter({ hasText: 'HA 离线' }).waitFor({ state: 'attached' });
   await connected();
   await page.click('#btn-edit-toggle');
   await page.click('#btn-settings');
@@ -194,4 +216,24 @@ test('add-on connects through prefixed Ingress, updates room metrics and isolate
   assert.ok(!frames.some(text => [token, previous.token, 'private-test-user'].some(secret => text.includes(secret))));
   assert.deepEqual(app.store.loadSettings(), previous);
   assert.deepEqual(errors, []);
+});
+
+test('Mac button powers the outlet on once and disappears after HA confirms power', async t => {
+  const app = await fixture(t);
+  app.store.savePreferences({ guided: true });
+  const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(8000);
+  app.store.saveLayout({version:5, activeFloorId:'f1', floors:[{
+    id:'f1', name:'一楼', devices:[], walls:[], zones:[{
+      id:'out', name:'室外', environment:{temperature:'sensor.t'},
+      points:[{x:0,z:0},{x:1,z:0},{x:1,z:1},{x:0,z:1}],
+    }],
+  }]});
+  await page.goto(app.base);
+  const macPower = page.getByRole('button', {name:'开启 Mac 插座'});
+  await macPower.click();
+  await macPower.waitFor({state:'detached'});
+  assert.deepEqual(app.calls.filter(m => m.target?.entity_id === 'switch.mac_on_p_2_1').map(m => m.service), ['turn_on']);
 });
