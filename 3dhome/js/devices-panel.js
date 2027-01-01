@@ -259,7 +259,7 @@ function fillEntitySelect(dev) {
   });
 }
 
-export function openPanel(id, { returnToCatalog = false, refreshOnly = false, resetDrafts = false } = {}) {
+export function openPanel(id, { quietTap = false, returnToCatalog = false, refreshOnly = false, resetDrafts = false } = {}) {
   if (state.editMode && !canEditKind('device')) return;
   const dev = state.devices.find((d) => d.id === id);
   if (!dev) return;
@@ -274,6 +274,7 @@ export function openPanel(id, { returnToCatalog = false, refreshOnly = false, re
     catalogReturn = null;
   }
   state.selectedCollectionId = null;
+  if (!refreshOnly) state.unframedLightId = quietTap ? id : null;
   state.selectedDeviceId = id;
   if (!refreshOnly && state.editMode) document.dispatchEvent(new CustomEvent('device-selection', { detail: { id } }));
   if (!refreshOnly) openExclusivePanel("control-panel");
@@ -342,6 +343,7 @@ export function openPanel(id, { returnToCatalog = false, refreshOnly = false, re
 export function closePanel({ returnToCatalog = false, keepSelection = state.editMode } = {}) {
   const previous = catalogReturn;
   catalogReturn = null;
+  state.unframedLightId = null;
   if (!keepSelection) state.selectedDeviceId = null;
   hidePanel("control-panel");
   updateAllLabels();

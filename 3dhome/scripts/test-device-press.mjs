@@ -22,6 +22,7 @@ test('one device command per label press; holds open a card without toggling', a
     const { ha } = await import('/js/devices-panel.js');
     const { state } = await import('/js/state.js');
     const devices = ['light', 'switch', 'fan'].map((type, index) => ({
+      modelId: index ? undefined : 'ceiling-light-white',
       id: type, type, name: type, entityId: type + '.test', layerId: 'lighting',
       x: index ? 1 : -2, y: .8, z: index - 1, on: false, brightness: 0,
       collectionId: index ? 'group' : null,
@@ -73,6 +74,32 @@ test('one device command per label press; holds open a card without toggling', a
     if (idle()) throw Error('empty tap did not reveal bars');
     document.body.classList.remove('sun-kiosk', 'sun-idle');
   });
+
+  // Tap the physical fixture underneath its label, then hold the same point.
+  {
+    const style = await page.addStyleTag({ content: '#labels { visibility: hidden !important } #labels * { pointer-events: none !important }' });
+    const cdp = await page.context().newCDPSession(page);
+    const fixture = await page.evaluate(async () => {
+      const { entities, camera, canvas } = await import('/js/scene.js');
+      const { Box3, Vector3 } = await import('three');
+      const center = new Box3().setFromObject(entities.get('light')).getCenter(new Vector3()).project(camera);
+      const rect = canvas.getBoundingClientRect();
+      return { x: rect.left + (1 + center.x) * rect.width / 2, y: rect.top + (1 - center.y) * rect.height / 2 };
+    });
+    const card = page.locator('#device-card-dialog');
+    for (const hold of [false, true]) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [fixture] });
+      if (hold) await page.waitForTimeout(550);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await card.waitFor({ state: 'visible' });
+      assert.equal(await page.evaluate(async () => (await import('/js/selection-scan.js')).getSelectionScanState().active), hold);
+      assert.equal(await page.locator('.device-label[data-id="light"]').evaluate(el => el.classList.contains('selected')), hold);
+      await page.keyboard.press('Escape');
+      await card.waitFor({ state: 'hidden' });
+    }
+    await style.evaluate(el => el.remove());
+    await cdp.detach();
+  }
 
   // Include commands deferred to the next task, not just the first success.
   const commands = () => page.evaluate(async () => {

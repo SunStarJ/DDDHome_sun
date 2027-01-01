@@ -51,6 +51,7 @@ export const state = {
   /** @type {null|'reading'|'entertainment'|'away'|'sleep'} */
   sceneMode: null, // 情景模式 (DDDHome)
   selectedDeviceId: null,
+  unframedLightId: null,
   suppressHaWrite: false,
 };
 

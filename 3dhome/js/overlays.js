@@ -727,7 +727,8 @@ export function rebuildDeviceLabels() {
         el.setAttribute('aria-label', hint);
       }
     }
-    paintLabel(el, { ...item, cluster: item.kind === "collection", selected: item.kind === 'collection' ? item.id === state.selectedCollectionId : item.deviceId === state.selectedDeviceId });
+    paintLabel(el, { ...item, cluster: item.kind === "collection", selected: item.kind === 'collection' ? item.id === state.selectedCollectionId : item.deviceId === state.selectedDeviceId
+      && (state.editMode || item.deviceId !== state.unframedLightId) });
     if (item.kind === 'collection') {
       const controls = collectionControlsEls.get(item.id);
       const actions = controls.querySelector('.collection-label-actions');

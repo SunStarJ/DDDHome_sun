@@ -2533,7 +2533,7 @@ function onPointerDown(e) {
   hideFurniturePlacementPreview();
   if (!state.editMode && e.button === 0) {
     if (!e.isPrimary) { if (furniturePointer) furniturePointer.dragged = true; return; }
-    furniturePointer = { x: e.clientX, y: e.clientY, pointerId: e.pointerId, dragged: false,
+    furniturePointer = { start: e.timeStamp, x: e.clientX, y: e.clientY, pointerId: e.pointerId, dragged: false,
       all: state.showAllFloors, collectionId: state.expandedCollectionId };
     return;
   }
@@ -2878,7 +2878,11 @@ function onPointerUp(e) {
       }
       const hits = raycaster.intersectObjects(furnitureGroup.children.filter(root => root.visible && !root.userData.modelHidden), true);
       const root = hits.length ? findEntityRoot(hits[0].object) : null;
-      if (root?.userData?.kind === 'device') { openDevicePanel(root.userData.id); previewFurnitureSelected(root); }
+      if (root?.userData?.kind === 'device') {
+        const quietTap = root.userData.type === 'light' && e.pointerType === 'touch' && e.timeStamp - press.start < 500;
+        openDevicePanel(root.userData.id, { quietTap });
+        if (!quietTap) previewFurnitureSelected(root);
+      }
       else if (root?.userData?.kind === 'furniture' && furnitureDomains[root.userData.type]?.length) {
         openFurniturePanel(root);
         previewFurnitureSelected(root);
